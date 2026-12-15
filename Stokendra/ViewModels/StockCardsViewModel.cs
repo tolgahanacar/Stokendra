@@ -304,6 +304,7 @@ public partial class StockCardsViewModel : ViewModelBase
     [RelayCommand]
     public async Task BulkEntryAsync()
     {
+        if (!EnsureCanEditForSession()) return;
         var movements = _movements;
         var depts = _departments;
         var vm = new BulkMovementViewModel(movements, depts, _stockCards, _dialogService);

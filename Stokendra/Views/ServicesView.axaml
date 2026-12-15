@@ -1,9 +1,11 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Stokendra.ViewModels"
              xmlns:infra="using:Stokendra.Infrastructure"
              xmlns:views="using:Stokendra.Views"
              x:Class="Stokendra.Views.ServicesView"
-             Background="#0C0E14" x:CompileBindings="False">
+             x:DataType="vm:ServicesViewModel"
+             Background="#0C0E14">
 
     <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
 

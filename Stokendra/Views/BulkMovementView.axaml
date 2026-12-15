@@ -10,7 +10,7 @@
         MaxHeight="960"
         WindowStartupLocation="CenterOwner"
         Background="#0C0E14"
-        x:CompileBindings="False">
+        x:DataType="vm:BulkMovementViewModel">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto">
 
@@ -88,7 +88,7 @@
                     <DataGridTextColumn Header="{infra:L stock_name}" Binding="{Binding Card.Name}" Width="350" IsReadOnly="True"/>
                     <DataGridTextColumn Header="{infra:L current_stock}" Binding="{Binding Card.CurrentStock}" Width="150" IsReadOnly="True"/>
                     <DataGridTemplateColumn Header="{infra:L quantity}" Width="150">
-                        <DataTemplate>
+                        <DataTemplate x:DataType="vm:BulkMovementItemViewModel">
                             <NumericUpDown Value="{Binding Quantity}"
                                            Minimum="0"
                                            FormatString="N2"

@@ -580,4 +580,162 @@ public class PerformanceAndUiImprovementsTests : IDisposable
         Assert.Equal(300, reportsVm.TotalConsumption);
         Assert.False(reportsVm.CanNextPage);
     }
+
+    [Fact]
+    public async Task Test_LowStock_DashboardAndStocksSummary_And_ModelProperty_AreConsistent()
+    {
+        var cardsRepo = new StockCardRepository(_connectionFactory);
+        var movRepo = new MovementRepository(_connectionFactory);
+        var reportRepo = new ReportRepository(_connectionFactory);
+
+        var settings = new AppSettings { Language = "tr", DbPath = _dbPath, LowStockThreshold = 6 };
+        using var app = new AppServices(settings, _database);
+
+        var depletedCard = new StockCard { Code = "LS-DEP", Name = "Tükenen Ürün", CardType = "Child", MinStock = 0 };
+        var dynamicLowCard = new StockCard { Code = "LS-LOW", Name = "Eşik Altı Ürün", CardType = "Child", MinStock = 0 };
+        var healthyCard = new StockCard { Code = "LS-OK", Name = "Yeterli Ürün", CardType = "Child", MinStock = 0 };
+
+        await cardsRepo.AddAsync(depletedCard);
+        await cardsRepo.AddAsync(dynamicLowCard);
+        await cardsRepo.AddAsync(healthyCard);
+
+        await movRepo.AddAsync(new StockMovement { StockCardId = dynamicLowCard.Id, Type = "Entry", Quantity = 5 });
+        await movRepo.AddAsync(new StockMovement { StockCardId = healthyCard.Id, Type = "Entry", Quantity = 12 });
+
+        var dashStats = await reportRepo.GetDashboardStatsAsync(settings.LowStockThreshold);
+        var stockSummary = await cardsRepo.GetChildStockSummaryAsync(null, settings.LowStockThreshold);
+
+        // Both Dashboard and Stocks summary must report 1 LowStock (excluding depleted) and 1 DepletedStock
+        Assert.Equal(1, dashStats.LowStock);
+        Assert.Equal(1, dashStats.DepletedStock);
+        Assert.Equal(stockSummary.LowStockCount, dashStats.LowStock);
+        Assert.Equal(stockSummary.DepletedCount, dashStats.DepletedStock);
+
+        // Model computed properties must dynamically respect AppSettings.LowStockThreshold (6) when MinStock == 0
+        var loadedLow = await cardsRepo.GetByIdAsync(dynamicLowCard.Id);
+        var loadedDepleted = await cardsRepo.GetByIdAsync(depletedCard.Id);
+        var loadedHealthy = await cardsRepo.GetByIdAsync(healthyCard.Id);
+
+        Assert.True(loadedLow!.IsLowStock);
+        Assert.False(loadedLow.IsDepleted);
+        Assert.False(loadedDepleted!.IsLowStock);
+        Assert.True(loadedDepleted.IsDepleted);
+        Assert.False(loadedHealthy!.IsLowStock);
+    }
+
+    [Fact]
+    public async Task Test_StandardUserSession_BlocksAdminAndMutatingCommands_AcrossViewModels()
+    {
+        var settings = new AppSettings { Language = "tr", DbPath = _dbPath };
+        using var app = new AppServices(settings, _database);
+        app.BeginSession("standart_kullanici", "user");
+
+        var deptMock = Substitute.For<IDepartmentRepository>();
+        var cardsMock = Substitute.For<IStockCardRepository>();
+        var movMock = Substitute.For<IMovementRepository>();
+        var notesMock = Substitute.For<INoteRepository>();
+        var svcMock = Substitute.For<IServiceRecordRepository>();
+        var usersMock = Substitute.For<IUserRepository>();
+        var configMock = Substitute.For<IConfigRepository>();
+        var backupMock = Substitute.For<IBackupService>();
+        var updateMock = Substitute.For<IUpdateService>();
+        var dialogMock = Substitute.For<IDialogService>();
+
+        // 1. DepartmentsViewModel guards
+        var deptVm = new DepartmentsViewModel(deptMock, dialogMock) { NewDepartmentName = "Yetkisiz Birim", SelectedDepartment = "IT" };
+        await deptVm.Add();
+        await deptVm.Delete("IT");
+        await deptVm.Edit("IT");
+        await deptMock.DidNotReceiveWithAnyArgs().AddAsync(default!);
+        await deptMock.DidNotReceiveWithAnyArgs().DeleteAsync(default!);
+        await deptMock.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default!);
+
+        // 2. SettingsViewModel admin maintenance/backup guards
+        var settingsVm = new SettingsViewModel(usersMock, configMock, dialogMock, backupMock, _connectionFactory, updateMock);
+        await settingsVm.SelectBackupFolder();
+        await settingsVm.SelectDbFile();
+        await settingsVm.DatabaseBackupAsync();
+        await settingsVm.FullBackupAsync();
+        await settingsVm.TruncateAuditLog();
+        await settingsVm.CheckDatabaseIntegrityAsync();
+        await settingsVm.OptimizeDatabaseAsync();
+        await dialogMock.DidNotReceiveWithAnyArgs().OpenFolderAsync(default!);
+        await dialogMock.DidNotReceiveWithAnyArgs().OpenFileAsync(default!, default!);
+        await dialogMock.DidNotReceiveWithAnyArgs().SaveFileAsync(default!, default!, default!);
+        configMock.DidNotReceive().TruncateAuditLog();
+        Assert.Equal("", settingsVm.StatusMessage);
+
+        // 3. StockCardsViewModel & StockMovementsViewModel bulk entry dialog guards
+        var cardsVm = new StockCardsViewModel(cardsMock, movMock, deptMock, dialogMock);
+        await cardsVm.BulkEntryAsync();
+        var movVm = new StockMovementsViewModel(movMock, cardsMock, deptMock, dialogMock);
+        await movVm.BulkMovementAsync();
+        await dialogMock.DidNotReceiveWithAnyArgs().ShowDialogAsync<BulkMovementViewModel>(default!);
+
+        // 4. Bulk edit dialog SaveCommand guards
+        var bulkMovVm = new BulkEditMovementsViewModel(
+            new List<StockMovement> { new() { Id = 1, StockCardId = 1, StockCardCode = "001", Type = "Entry", Quantity = 5, Department = "IT" } },
+            movMock, deptMock, dialogMock);
+        await bulkMovVm.SaveCommand.ExecuteAsync(null);
+        await movMock.DidNotReceiveWithAnyArgs().UpdateBulkAsync(default!);
+
+        var bulkNotesVm = new BulkEditNotesViewModel(
+            new List<Note> { new() { Id = 1, Title = "Not" } },
+            notesMock, dialogMock);
+        await bulkNotesVm.SaveCommand.ExecuteAsync(null);
+        await notesMock.DidNotReceiveWithAnyArgs().UpdateBulkAsync(default!);
+
+        var bulkSvcVm = new BulkEditServicesViewModel(
+            new List<ServiceRecord> { new() { Id = 1, DeviceName = "Yazıcı" } },
+            svcMock, dialogMock);
+        await bulkSvcVm.SaveCommand.ExecuteAsync(null);
+        await svcMock.DidNotReceiveWithAnyArgs().UpdateBulkAsync(default!);
+    }
+
+    [Fact]
+    public void Test_StockMovement_ClearDepartment_ExplicitlyClearsWhileSetterGuardsNull()
+    {
+        var m = new StockMovement { Department = "Muhasebe" };
+        bool notified = false;
+        m.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StockMovement.Department))
+                notified = true;
+        };
+
+        m.Department = "";
+        Assert.Equal("Muhasebe", m.Department);
+        Assert.False(notified);
+
+        m.ClearDepartment();
+        Assert.Equal("", m.Department);
+        Assert.True(notified);
+    }
+
+    [Fact]
+    public async Task Test_BulkMovementViewModel_UsesSearchIndex_ForMultiTokenAndSubCodeQueries()
+    {
+        var cardsRepo = new StockCardRepository(_connectionFactory);
+        var movRepo = new MovementRepository(_connectionFactory);
+        var deptRepo = new DepartmentRepository(_connectionFactory);
+        var dialogMock = Substitute.For<IDialogService>();
+
+        await deptRepo.AddAsync("Bilgi İşlem");
+        await cardsRepo.AddAsync(new StockCard { Code = "TK-7235", Name = "Kyocera Siyah Toner", Category = "Sarf", CardType = "Child" });
+        await cardsRepo.AddAsync(new StockCard { Code = "KAG-A4", Name = "Fotokopi Kağıdı", Category = "Kırtasiye", CardType = "Child" });
+
+        var vm = new BulkMovementViewModel(movRepo, deptRepo, cardsRepo, dialogMock);
+        for (int i = 0; i < 30 && vm.Items.Count < 2; i++)
+        {
+            await Task.Delay(20);
+        }
+        Assert.Equal(2, vm.Items.Count);
+
+        // Multi-token sub-code + Turkish case-insensitive query via SearchIndex
+        vm.SearchText = "7235 SİYAH";
+        vm.UpdateVisibleItemsCommand.Execute(null);
+
+        Assert.Single(vm.Items);
+        Assert.Equal("TK-7235", vm.Items[0].Card.Code);
+    }
 }

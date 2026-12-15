@@ -7,6 +7,13 @@ namespace Stokendra.Data;
 
 public sealed partial class Database
 {
+    private static readonly Lazy<(string Salt, string Hash)> DefaultAdminSeed = new(() =>
+    {
+        string salt = GenerateSalt();
+        string hash = HashPasswordV4("admin", salt);
+        return (salt, hash);
+    });
+
     private static void EnsureSchema(SqliteConnection connection, SqliteTransaction? transaction)
     {
         string[] tables = {
@@ -518,8 +525,7 @@ public sealed partial class Database
             using var userCount = CreateCommand(connection, transaction, "SELECT COUNT(*) FROM Users");
             if (Convert.ToInt64(userCount.ExecuteScalar() ?? 0, CultureInfo.InvariantCulture) == 0)
             {
-                string salt = GenerateSalt();
-                string hash = HashPasswordV4("admin", salt);
+                var (salt, hash) = DefaultAdminSeed.Value;
                 using var insertUser = CreateCommand(connection, transaction,
                     "INSERT INTO Users (Username,PasswordHash,Salt,Role) VALUES ('admin',$h,$s,'admin')");
                 insertUser.Parameters.AddWithValue("$h", hash);

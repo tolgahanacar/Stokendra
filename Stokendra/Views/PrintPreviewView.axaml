@@ -8,7 +8,7 @@
         MinWidth="680" MinHeight="460"
         WindowStartupLocation="CenterOwner"
         Background="#0C0E14"
-        x:CompileBindings="False">
+        x:DataType="vm:PrintPreviewViewModel">
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="20">
         <!-- Header -->

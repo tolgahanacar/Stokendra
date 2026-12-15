@@ -360,6 +360,7 @@ public partial class StockMovementsViewModel : ViewModelBase
     [RelayCommand]
     public async Task BulkMovementAsync()
     {
+        if (!EnsureCanEditForSession()) return;
         var vm = new BulkMovementViewModel(_movements, _departments, _stockCards, _dialogService);
         if (await _dialogService.ShowDialogAsync(vm))
         {

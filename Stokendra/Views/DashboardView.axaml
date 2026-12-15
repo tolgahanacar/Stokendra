@@ -3,7 +3,8 @@
              xmlns:vm="using:Stokendra.ViewModels"
              xmlns:infra="using:Stokendra.Infrastructure"
              x:Class="Stokendra.Views.DashboardView"
-             Background="#0C0E14" x:CompileBindings="False">
+             x:DataType="vm:DashboardViewModel"
+             Background="#0C0E14">
 
     <ScrollViewer>
         <StackPanel Margin="28,24,28,24" Spacing="24">

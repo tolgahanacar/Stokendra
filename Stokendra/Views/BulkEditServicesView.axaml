@@ -11,7 +11,7 @@
         WindowStartupLocation="CenterOwner"
         CanResize="True"
         Background="#111522"
-        x:CompileBindings="False">
+        x:DataType="vm:BulkEditServicesViewModel">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto">
 

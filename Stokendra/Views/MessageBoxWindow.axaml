@@ -9,7 +9,7 @@
         MaxWidth="600"
         WindowStartupLocation="CenterOwner"
         Background="#161B27"
-        CanResize="False" x:CompileBindings="False">
+        CanResize="False">
 
     <!--
         MessageBoxWindow: SizeToContent="Height" ile yükseklik içeriğe göre ayarlanır.

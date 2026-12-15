@@ -64,6 +64,15 @@ public partial class StockMovement : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Explicitly clears the department value when intended programmatically
+    /// (bypassing the Avalonia DataGrid ComboBox container-recycling guard).
+    /// </summary>
+    public void ClearDepartment()
+    {
+        SetProperty(ref _department, string.Empty, nameof(Department));
+    }
+
     /// <summary>Movement date and time.</summary>
     [ObservableProperty]
     private DateTime _date = DateTime.Now;

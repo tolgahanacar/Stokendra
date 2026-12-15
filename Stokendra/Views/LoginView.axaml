@@ -7,7 +7,8 @@
         Width="380" Height="520"
         WindowStartupLocation="CenterScreen"
         CanResize="False"
-        Background="#0C0E14" x:CompileBindings="False">
+        Background="#0C0E14"
+        x:DataType="vm:LoginViewModel">
 
     <Grid RowDefinitions="Auto,*,Auto">
 

@@ -116,8 +116,13 @@ public partial class StockCard : ObservableObject
     /// <summary>Returns true if this card is a parent (grouping) card.</summary>
     public bool IsParentCard => CardTypeEnum == Models.CardType.Parent;
 
+    private static int FallbackLowStockThreshold =>
+        AppServices.TryGetCurrent(out var app) && app?.Settings != null
+            ? app.Settings.LowStockThreshold
+            : 3;
+
     /// <summary>Is current stock below minimum threshold?</summary>
-    public bool IsLowStock => !IsParentCard && CurrentStock > 0 && CurrentStock <= (MinStock > 0 ? MinStock : 3);
+    public bool IsLowStock => !IsParentCard && CurrentStock > 0 && CurrentStock <= (MinStock > 0 ? MinStock : FallbackLowStockThreshold);
 
     /// <summary>Is stock completely depleted?</summary>
     public bool IsDepleted => !IsParentCard && CurrentStock <= 0;

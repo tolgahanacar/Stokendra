@@ -1,19 +1,15 @@
-## 🔬 Stokendra v7.4.8 — Derin Performans & Veritabanı İndeks Güncellemesi
+## 🚀 Stokendra v7.6.0
 
-Bu sürüm, arama filtreleme algoritmalarında bellek tahsislerini (GC baskısını) sıfıra indiren, DataGrid çoklu seçimlerini atomikleştiren ve SQLite B-Tree indeksleme stratejisini optimize eden derin mimari iyileştirmeler içerir.
+### ⚡ Mimari, Performans & Derleme İyileştirmeleri
+- **Tüm Görünümlerde %100 Derlenmiş XAML Bağlamaları (`Compiled Bindings`):** Kök düzeyde yansıtma (reflection) bağlaması kullanan 19 görünüm dahil olmak üzere tüm 25 AXAML pencere ve sayfası derleme zamanı tip güvenli `x:DataType` bağlamalarına geçirildi.
+- **Release Paketi Sadeleştirmesi:** `Avalonia.Diagnostics` geliştirici tanı bileşenleri yalnızca `Debug` derlemesiyle sınırlandırılarak üretim (`Release`) kurulum paketi hafifletildi.
+- **`SearchIndex<T>` Bellek İçi Arama Motoru Entegrasyonu:** `BulkMovementViewModel` ve `GuideViewModel` aramaları; Türkçe karakter (`İ/i`, `I/ı`), çoklu kelime kesişimi ve alt kod/ayırıcı parçalama (örn. `"7235 siyah"` → `"TK-7235"`) destekli $O(1)$ önek indeksine geçirildi.
+- **Veritabanı Başlangıç Tohumlama İyileştirmesi:** Yeni veritabanı ilklendirmesinde varsayılan yönetici PBKDF2-SHA512 (600.000 iterasyon) üretimi süreç bazında tekilleştirilerek otomatik test paketi yürütme süresi **%60+ hızlandırıldı**.
 
-### ⚡ Neler Değişti?
+### 🛡️ Veri Tutarlılığı & Yetki Sertleştirmeleri
+- **Tekilleştirilmiş Düşük Stok (`LowStockThreshold`) Hesabı:** `StockCard.IsLowStock` özelliği dinamik `AppSettings.LowStockThreshold` ayarına bağlandı; Gösterge Paneli (`ReportRepository`) sorgusunda tükenen (`<= 0`) stokların düşük stok sayısına mükerrer dahil edilmesi giderilerek Mevcut Stoklar ekranı özetiyle birebir eşitlendi.
+- **Komut Seviyesi Rol İzolasyonu (`EnsureCanEditForSession`):** Departman yönetimi, Ayarlar veritabanı bakım/yedekleme araçları ve toplu hareket/düzenleme komutlarının tamamına standart kullanıcı (`user`) oturumu korumaları eklendi.
+- **`StockMovement.ClearDepartment()` Desteği:** Avalonia `DataGrid` hücre geri dönüşüm korumasını bozmadan departman alanının programatik olarak temizlenebilmesi sağlandı.
 
-- 🔍 **`StockCard.MatchesSearch` ile Sıfır-Tahsisli Arama:**
-  - Arama kutusuna her harf yazıldığında kart başına 3 adet yeni küçük-harf string nesnesi üretilmesi engellendi. Kartın kod, isim ve kategori bilgileri tek seferde önbelleğe alınarak sonraki tuş vuruşlarında $O(1)$ string tahsisi ile anında arama yapılması sağlandı.
-- ⚡ **DataGrid Çoklu Seçimlerinde Atomik Güncelleme:**
-  - Kartlar, Hareketler, Servisler ve Notlar ekranlarında çoklu seçim yapılırken N defa tetiklenen toolbar ve UI bildirimleri `ReplaceAll` ile tek bir atomik `Reset` olayına indirildi.
-- 📑 **SQLite Yeni B-Tree İndeksleri (`IX_Movements_Date` & `IX_Movements_Type_Qty`):**
-  - Tüm hareketlerin tarih aralığı filtrelemeleri $O(N)$ tam tablo taramasından $O(\log N)$ indeks aralık taramasına dönüştürüldü.
-  - Gösterge Paneli toplam stok hesabı doğrudan indeks üzerinden karşılanacak şekilde zırhlandırıldı.
-- 🎯 **`TodayMovements` İndeks Dostu Sorgu:**
-  - `WHERE DATE(Date) = DATE('now', 'localtime')` ifadesi `WHERE Date >= date('now', 'localtime') AND Date < date('now', 'localtime', '+1 day')` olarak güncellenerek indeks seek kullanımına açıldı.
-- 🚀 **SQLite Bağlantı Havuzu PRAGMA İyileştirmesi:**
-  - `journal_mode = WAL` kontrolü her bağlantı açılışından kaldırılarak yalnızca DB ilklendirmesine alındı; havuzdan bağlantı alma süresi hafifletildi.
-- 🧪 **103/103 Test Başarısı:**
-  - Önbellekli arama eşleştirmesini ve Türkçe karakter duyarlılığını doğrulayan yeni birim testleri eklendi.
+### ✅ Doğrulama
+- Tüm **167/167** otomatik birim ve entegrasyon testi (.NET 10) hatasız geçti.

@@ -217,6 +217,7 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     public async Task SelectBackupFolder()
     {
+        if (!EnsureCanEditForSession()) return;
         var path = await _dialogService.OpenFolderAsync(LocalizationManager.L("select_backup_folder_title"));
         if (!string.IsNullOrEmpty(path))
         {
@@ -227,6 +228,7 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     public async Task SelectDbFile()
     {
+        if (!EnsureCanEditForSession()) return;
         var path = await _dialogService.OpenFileAsync(LocalizationManager.L("select_db_file_title"), LocalizationManager.L("db_file_filter"));
         if (!string.IsNullOrEmpty(path))
         {
@@ -282,6 +284,7 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     public async Task DatabaseBackupAsync()
     {
+        if (!EnsureCanEditForSession()) return;
         string fileName = $"Stokendra_DB_{DateTime.Now:yyyyMMdd_HHmm}.db";
         string? destPath = await _dialogService.SaveFileAsync(LocalizationManager.L("save_db_backup_title"), fileName, LocalizationManager.L("db_file_filter"));
         
@@ -308,6 +311,7 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     public async Task FullBackupAsync()
     {
+        if (!EnsureCanEditForSession()) return;
         string? zipPath = await _dialogService.SaveFileAsync(LocalizationManager.L("save_full_excel_backup_title"), 
             $"Stokendra_FullExcel_Backup_{DateTime.Now:ddMMyyyy}.zip", LocalizationManager.L("zip_file_filter"));
         if (string.IsNullOrEmpty(zipPath)) return;
@@ -337,6 +341,7 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     public async Task TruncateAuditLog()
     {
+        if (!EnsureCanEditForSession()) return;
         bool confirm = await _dialogService.ShowConfirmAsync(LocalizationManager.L("audit_log_clear_confirm_title"), LocalizationManager.L("audit_log_clear_confirm_msg"));
         if (!confirm) return;
 
@@ -358,6 +363,7 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     public async Task CheckDatabaseIntegrityAsync()
     {
+        if (!EnsureCanEditForSession()) return;
         StatusMessage = LocalizationManager.L("db_integrity_checking");
         IsSuccess = false;
 
@@ -396,6 +402,7 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     public async Task OptimizeDatabaseAsync()
     {
+        if (!EnsureCanEditForSession()) return;
         StatusMessage = LocalizationManager.L("db_optimizing");
         IsSuccess = false;
 

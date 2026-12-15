@@ -8,7 +8,8 @@
         MinHeight="160"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
-        Background="#161B27" x:CompileBindings="False">
+        Background="#161B27"
+        x:DataType="vm:PromptViewModel">
 
     <!--
         PromptView: küçük input dialog.

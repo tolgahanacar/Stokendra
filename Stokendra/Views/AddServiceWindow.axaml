@@ -10,7 +10,7 @@
         WindowStartupLocation="CenterOwner"
         CanResize="True"
         Background="#161B27"
-        x:CompileBindings="False">
+        x:DataType="vm:AddServiceViewModel">
 
     <Grid RowDefinitions="Auto,*,Auto">
 

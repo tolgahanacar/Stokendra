@@ -60,6 +60,7 @@ public partial class DepartmentsViewModel : ViewModelBase
     [RelayCommand]
     public async Task Add()
     {
+        if (!EnsureCanEditForSession()) return;
         if (string.IsNullOrWhiteSpace(NewDepartmentName)) return;
 
         try
@@ -78,6 +79,7 @@ public partial class DepartmentsViewModel : ViewModelBase
     [RelayCommand]
     public async Task Delete(string? dept)
     {
+        if (!EnsureCanEditForSession()) return;
         string targetDept = string.IsNullOrWhiteSpace(dept) ? SelectedDepartment ?? "" : dept;
         if (string.IsNullOrWhiteSpace(targetDept)) return;
 
@@ -99,6 +101,7 @@ public partial class DepartmentsViewModel : ViewModelBase
     [RelayCommand]
     public async Task Edit(string? oldName)
     {
+        if (!EnsureCanEditForSession()) return;
         string targetDept = string.IsNullOrWhiteSpace(oldName) ? SelectedDepartment ?? "" : oldName;
         if (string.IsNullOrWhiteSpace(targetDept)) return;
 

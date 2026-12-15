@@ -3,8 +3,8 @@
              xmlns:vm="using:Stokendra.ViewModels"
              xmlns:infra="using:Stokendra.Infrastructure"
              x:Class="Stokendra.Views.GuideView"
-             Background="#0C0E14"
-             x:CompileBindings="False">
+             x:DataType="vm:GuideViewModel"
+             Background="#0C0E14">
 
     <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="32,24,32,24">
         
@@ -90,7 +90,7 @@
 
                         <ItemsControl ItemsSource="{Binding FilteredUserCards}">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="vm:GuideCardItem">
+                                <DataTemplate x:DataType="vm:GuideCardItem">
                                     <Border Classes="Card" Background="#111827" BorderBrush="#1F2937" CornerRadius="12" Padding="20" Margin="0,0,0,14">
                                         <Grid ColumnDefinitions="48,*">
                                             <TextBlock Grid.Column="0" Text="{Binding Icon}" FontSize="28" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"/>
@@ -123,7 +123,7 @@
 
                         <ItemsControl ItemsSource="{Binding FilteredDevCards}">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="vm:GuideCardItem">
+                                <DataTemplate x:DataType="vm:GuideCardItem">
                                     <Border Classes="Card" Background="#111827" BorderBrush="#1F2937" CornerRadius="12" Padding="20" Margin="0,0,0,14">
                                         <Grid ColumnDefinitions="48,*">
                                             <TextBlock Grid.Column="0" Text="{Binding Icon}" FontSize="28" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"/>

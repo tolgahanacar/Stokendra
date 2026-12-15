@@ -63,6 +63,9 @@ public partial class BulkMovementViewModel : ViewModelBase
     public BulkObservableCollection<BulkMovementItemViewModel> Items { get; } = new();
     
     private List<BulkMovementItemViewModel> _allItemViewModels = new();
+    private readonly SearchIndex<BulkMovementItemViewModel> _searchIndex = new(
+        item => new[] { item.Card.Code, item.Card.Name, item.Card.Category, item.Card.Description },
+        (item, term) => item.Card.MatchesSearch(term));
 
     public BulkMovementViewModel(
         IMovementRepository movements,
@@ -90,6 +93,7 @@ public partial class BulkMovementViewModel : ViewModelBase
 
             var cards = await _stockCards.GetChildCardsAsync();
             _allItemViewModels = cards.Select(c => new BulkMovementItemViewModel(c)).ToList();
+            _searchIndex.Build(_allItemViewModels);
             
             UpdateVisibleItems();
         }
@@ -103,10 +107,9 @@ public partial class BulkMovementViewModel : ViewModelBase
     [RelayCommand]
     private void UpdateVisibleItems()
     {
-        var term = SearchText.Trim().ToTurkishLower();
-        var filtered = string.IsNullOrWhiteSpace(term) 
-            ? _allItemViewModels 
-            : _allItemViewModels.Where(i => i.Card.MatchesSearch(term)).ToList();
+        var filtered = string.IsNullOrWhiteSpace(SearchText)
+            ? _allItemViewModels
+            : _searchIndex.Search(SearchText);
 
         Items.ReplaceAll(filtered);
     }

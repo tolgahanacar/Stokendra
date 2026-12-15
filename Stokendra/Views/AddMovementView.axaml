@@ -1,16 +1,17 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Stokendra.ViewModels"
+        xmlns:models="using:Stokendra.Models"
         xmlns:infra="using:Stokendra.Infrastructure"
         x:Class="Stokendra.Views.AddMovementView"
+        x:DataType="vm:AddMovementViewModel"
         Title="{Binding Title}"
         Width="450" Height="560"
         MinWidth="400" MinHeight="460"
         MaxHeight="780"
         WindowStartupLocation="CenterOwner"
         CanResize="True"
-        Background="#161B27"
-        x:CompileBindings="False">
+        Background="#161B27">
 
     <Grid RowDefinitions="Auto,*,Auto">
 
@@ -36,7 +37,7 @@
                                SelectedItem="{Binding SelectedCard}"
                                HorizontalAlignment="Stretch">
                         <ComboBox.ItemTemplate>
-                            <DataTemplate>
+                            <DataTemplate x:DataType="models:StockCard">
                                 <TextBlock Text="{Binding DisplayName}"/>
                             </DataTemplate>
                         </ComboBox.ItemTemplate>

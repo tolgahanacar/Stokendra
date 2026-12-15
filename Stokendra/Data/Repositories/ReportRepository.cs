@@ -42,7 +42,7 @@ public sealed class ReportRepository(IDbConnectionFactory connectionFactory) : I
             SELECT
                 COUNT(*) AS TotalCards,
                 COALESCE(SUM(Balance), 0) AS TotalStock,
-                COALESCE(SUM(CASE WHEN Balance <= CASE WHEN MinStock > 0 THEN MinStock ELSE @Fallback END THEN 1 ELSE 0 END), 0) AS LowStock,
+                COALESCE(SUM(CASE WHEN Balance > 0 AND Balance <= CASE WHEN MinStock > 0 THEN MinStock ELSE @Fallback END THEN 1 ELSE 0 END), 0) AS LowStock,
                 COALESCE(SUM(CASE WHEN Balance <= 0 THEN 1 ELSE 0 END), 0) AS DepletedStock,
                 (SELECT COUNT(*) FROM StockMovements) AS TotalMovements,
                 (SELECT COUNT(*) FROM StockMovements WHERE Date >= date('now', 'localtime') AND Date < date('now', 'localtime', '+1 day')) AS TodayMovements

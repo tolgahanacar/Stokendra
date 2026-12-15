@@ -97,7 +97,7 @@ public partial class BulkEditNotesViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync()
     {
-        if (IsSaving) return;
+        if (IsSaving || !EnsureCanEditForSession()) return;
         IsSaving = true;
         ErrorMessage = "";
         ApplyBulk();

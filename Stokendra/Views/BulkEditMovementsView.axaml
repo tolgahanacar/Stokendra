@@ -11,7 +11,7 @@
         WindowStartupLocation="CenterOwner"
         CanResize="True"
         Background="#111522"
-        x:CompileBindings="False">
+        x:DataType="vm:BulkEditMovementsViewModel">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto">
 
@@ -125,7 +125,7 @@
                     <DataGridTemplateColumn Header="{infra:L department}" Width="140">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="models:StockMovement">
-                                <ComboBox ItemsSource="{Binding DataContext.AllDepartments, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <ComboBox ItemsSource="{ReflectionBinding DataContext.AllDepartments, RelativeSource={RelativeSource AncestorType=Window}}"
                                           SelectedItem="{Binding Department, Mode=TwoWay}"
                                           HorizontalAlignment="Stretch"
                                           Height="28"

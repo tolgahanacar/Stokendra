@@ -19,8 +19,8 @@ Yalnızca en son yayınlanan güncel sürüm için güvenlik güncellemeleri ve 
 
 | Sürüm | Destek Durumu |
 | :--- | :--- |
-| **v7.5.x (.NET 10 LTS)** | :white_check_mark: Destekleniyor |
-| < v7.5.0 | :x: Desteklenmiyor (Eski sürümler) |
+| **v7.6.x (.NET 10 LTS)** | :white_check_mark: Destekleniyor |
+| < v7.6.0 | :x: Desteklenmiyor (Eski sürümler) |
 
 ---
 

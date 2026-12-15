@@ -32,6 +32,12 @@ public partial class GuideViewModel : ViewModelBase
 
     private readonly List<GuideCardItem> _userCards = new();
     private readonly List<GuideCardItem> _devCards = new();
+    private readonly SearchIndex<GuideCardItem> _userIndex = new(
+        c => new[] { c.Title, c.Tag, c.Content },
+        MatchesNormalized);
+    private readonly SearchIndex<GuideCardItem> _devIndex = new(
+        c => new[] { c.Title, c.Tag, c.Content },
+        MatchesNormalized);
 
     public ObservableCollection<GuideCardItem> FilteredUserCards { get; } = new();
     public ObservableCollection<GuideCardItem> FilteredDevCards { get; } = new();
@@ -236,6 +242,8 @@ public partial class GuideViewModel : ViewModelBase
             Content = LocalizationManager.L("guide_dev_excel_desc"),
             IsDev = true
         });
+        _userIndex.Build(_userCards);
+        _devIndex.Build(_devCards);
     }
 
     private void ApplyFilter()
@@ -243,26 +251,26 @@ public partial class GuideViewModel : ViewModelBase
         string query = SearchText?.Trim() ?? "";
 
         FilteredUserCards.Clear();
-        foreach (var card in _userCards)
+        var matchedUser = string.IsNullOrEmpty(query) ? _userCards : _userIndex.Search(query);
+        foreach (var card in matchedUser)
         {
-            if (string.IsNullOrEmpty(query) || Matches(card, query))
-                FilteredUserCards.Add(card);
+            FilteredUserCards.Add(card);
         }
         HasUserResults = FilteredUserCards.Count > 0;
 
         FilteredDevCards.Clear();
-        foreach (var card in _devCards)
+        var matchedDev = string.IsNullOrEmpty(query) ? _devCards : _devIndex.Search(query);
+        foreach (var card in matchedDev)
         {
-            if (string.IsNullOrEmpty(query) || Matches(card, query))
-                FilteredDevCards.Add(card);
+            FilteredDevCards.Add(card);
         }
         HasDevResults = FilteredDevCards.Count > 0;
     }
 
-    private static bool Matches(GuideCardItem card, string query)
+    private static bool MatchesNormalized(GuideCardItem card, string termLower)
     {
-        return card.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || card.Content.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || card.Tag.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+        return card.Title.ToTurkishLower().Contains(termLower, StringComparison.Ordinal)
+            || card.Content.ToTurkishLower().Contains(termLower, StringComparison.Ordinal)
+            || card.Tag.ToTurkishLower().Contains(termLower, StringComparison.Ordinal);
     }
 }

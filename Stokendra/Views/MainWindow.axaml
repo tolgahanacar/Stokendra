@@ -9,7 +9,7 @@
         WindowStartupLocation="CenterScreen"
         Background="#0C0E14"
         Icon="/Stokendra.ico"
-        x:CompileBindings="False">
+        x:DataType="vm:MainViewModel">
 
     <Grid ColumnDefinitions="250,*">
 

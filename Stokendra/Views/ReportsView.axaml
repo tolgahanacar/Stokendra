@@ -5,7 +5,8 @@
              xmlns:infra="using:Stokendra.Infrastructure"
              xmlns:views="using:Stokendra.Views"
              x:Class="Stokendra.Views.ReportsView"
-             Background="#0C0E14" x:CompileBindings="False">
+             x:DataType="vm:ReportsViewModel"
+             Background="#0C0E14">
 
     <Grid RowDefinitions="Auto,*,Auto">
 

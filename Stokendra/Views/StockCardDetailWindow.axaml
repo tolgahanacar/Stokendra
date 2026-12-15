@@ -1,14 +1,16 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Stokendra.ViewModels"
+        xmlns:models="using:Stokendra.Models"
         xmlns:infra="using:Stokendra.Infrastructure"
         x:Class="Stokendra.Views.StockCardDetailWindow"
+        x:DataType="vm:StockCardDetailViewModel"
         Title="{infra:L stock_card_detail}"
         Width="960" Height="640"
         MinWidth="780" MinHeight="500"
         MaxHeight="960"
         WindowStartupLocation="CenterOwner"
-        Background="#0C0E14" x:CompileBindings="False">
+        Background="#0C0E14">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto">
 
@@ -137,7 +139,7 @@
                                                 Binding="{Binding Date, StringFormat=dd.MM.yyyy HH:mm}"
                                                 Width="150"/>
                             <DataGridTemplateColumn Header="{infra:L type}" Width="80">
-                                <DataTemplate>
+                                <DataTemplate x:DataType="models:StockMovement">
                                     <TextBlock Text="{Binding DisplayType}"
                                                FontWeight="Bold"
                                                Foreground="{Binding DisplayColor}"
