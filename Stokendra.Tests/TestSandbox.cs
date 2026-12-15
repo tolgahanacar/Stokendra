@@ -1,7 +1,34 @@
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 
 namespace Stokendra.Tests;
+
+internal static class TestProcessSandbox
+{
+    internal static readonly string RootDir = Path.Combine(
+        Path.GetTempPath(),
+        $"Stokendra_TestRun_{Guid.NewGuid():N}");
+
+    [ModuleInitializer]
+    internal static void Initialize()
+    {
+        Directory.CreateDirectory(RootDir);
+        AppPaths.TestDataRootOverride = RootDir;
+
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try
+            {
+                if (Directory.Exists(RootDir))
+                {
+                    Directory.Delete(RootDir, recursive: true);
+                }
+            }
+            catch { }
+        };
+    }
+}
 
 public class TestSandbox : IDisposable
 {
@@ -19,8 +46,9 @@ public class TestSandbox : IDisposable
 
     public void Dispose()
     {
-        // Revert the path override
-        AppPaths.TestDataRootOverride = null;
+        // Restore process-wide test sandbox so other test classes never write to real %LOCALAPPDATA%\Stokendra
+        Directory.CreateDirectory(TestProcessSandbox.RootDir);
+        AppPaths.TestDataRootOverride = TestProcessSandbox.RootDir;
 
         // Delete the temporary directory and all files inside it
         try
