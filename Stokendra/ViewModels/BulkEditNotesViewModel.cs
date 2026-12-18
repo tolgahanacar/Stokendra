@@ -54,8 +54,7 @@ public partial class BulkEditNotesViewModel : ViewModelBase
                 Title = n.Title,
                 Content = n.Content,
                 CreatedAt = n.CreatedAt,
-                UpdatedAt = n.UpdatedAt,
-                Date = n.Date
+                UpdatedAt = n.UpdatedAt
             });
         }
 

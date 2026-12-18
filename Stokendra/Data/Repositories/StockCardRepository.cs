@@ -25,7 +25,7 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
     {
         using var conn = ConnectionFactory.CreateConnection();
         var sql = """
-            SELECT s.Id, s.Code, s.Name, s.CardType, s.ParentId, s.Category, s.Unit, s.MinStock, s.Description,
+            SELECT s.Id, s.Code, s.Name, s.CardType, s.ParentId, s.Category, s.Unit, s.MinStock, s.Description, s.CreatedAt, s.UpdatedAt,
                    u.Name as ParentName,
                    CAST(COALESCE(SUM(CASE WHEN h.Type IN ('Entry', 'Giris', 'Giriş') THEN h.Quantity ELSE 0 END), 0) AS REAL) as TotalEntry,
                    CAST(COALESCE(SUM(CASE WHEN h.Type IN ('Exit', 'Cikis', 'Çıkış') THEN h.Quantity ELSE 0 END), 0) AS REAL) as TotalExit,
@@ -70,9 +70,14 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
         try 
         {
             ValidateCard(stockCard, conn, trans);
+            string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            if (string.IsNullOrWhiteSpace(stockCard.CreatedAt))
+                stockCard.CreatedAt = now;
+            stockCard.UpdatedAt = now;
+
             var sql = """
-                INSERT INTO StockCards (Code, Name, CardType, ParentId, Category, Unit, MinStock, Description)
-                VALUES (@Code, @Name, @CardType, @ParentId, @Category, @Unit, @MinStock, @Description);
+                INSERT INTO StockCards (Code, Name, CardType, ParentId, Category, Unit, MinStock, Description, CreatedAt, UpdatedAt)
+                VALUES (@Code, @Name, @CardType, @ParentId, @Category, @Unit, @MinStock, @Description, @CreatedAt, @UpdatedAt);
                 SELECT last_insert_rowid();
                 """;
             stockCard.Id = conn.ExecuteScalar<int>(sql, stockCard, transaction: trans);
@@ -93,9 +98,14 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
         try 
         {
             ValidateCard(stockCard, conn, (SqliteTransaction)trans);
+            string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            if (string.IsNullOrWhiteSpace(stockCard.CreatedAt))
+                stockCard.CreatedAt = now;
+            stockCard.UpdatedAt = now;
+
             var sql = """
-                INSERT INTO StockCards (Code, Name, CardType, ParentId, Category, Unit, MinStock, Description)
-                VALUES (@Code, @Name, @CardType, @ParentId, @Category, @Unit, @MinStock, @Description);
+                INSERT INTO StockCards (Code, Name, CardType, ParentId, Category, Unit, MinStock, Description, CreatedAt, UpdatedAt)
+                VALUES (@Code, @Name, @CardType, @ParentId, @Category, @Unit, @MinStock, @Description, @CreatedAt, @UpdatedAt);
                 SELECT last_insert_rowid();
                 """;
             stockCard.Id = await conn.ExecuteScalarAsync<int>(new CommandDefinition(
@@ -117,11 +127,14 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
         try 
         {
             ValidateCard(stockCard, conn, trans);
+            stockCard.UpdatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             var sql = """
                 UPDATE StockCards SET 
                     Code=@Code, Name=@Name, CardType=@CardType, ParentId=@ParentId, Category=@Category, 
                     Unit=@Unit, MinStock=@MinStock, 
-                    Description=@Description 
+                    Description=@Description,
+                    CreatedAt=CASE WHEN CreatedAt IS NULL OR TRIM(CreatedAt) = '' THEN @UpdatedAt ELSE CreatedAt END,
+                    UpdatedAt=@UpdatedAt
                 WHERE Id=@Id
                 """;
             conn.Execute(sql, stockCard, transaction: trans);
@@ -142,11 +155,14 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
         try 
         {
             ValidateCard(stockCard, conn, (SqliteTransaction)trans);
+            stockCard.UpdatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             var sql = """
                 UPDATE StockCards SET 
                     Code=@Code, Name=@Name, CardType=@CardType, ParentId=@ParentId, Category=@Category, 
                     Unit=@Unit, MinStock=@MinStock, 
-                    Description=@Description 
+                    Description=@Description,
+                    CreatedAt=CASE WHEN CreatedAt IS NULL OR TRIM(CreatedAt) = '' THEN @UpdatedAt ELSE CreatedAt END,
+                    UpdatedAt=@UpdatedAt
                 WHERE Id=@Id
                 """;
             await conn.ExecuteAsync(new CommandDefinition(sql, stockCard, transaction: trans, cancellationToken: cancellationToken));
@@ -261,7 +277,7 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
     {
         using var conn = ConnectionFactory.CreateConnection();
         string where = string.IsNullOrEmpty(cardType) ? "" : "WHERE CardType = @CardType";
-        var sql = $"SELECT Id, Code, Name, CardType, ParentId, Category, Unit, MinStock, Description FROM StockCards {where} ORDER BY Code";
+        var sql = $"SELECT Id, Code, Name, CardType, ParentId, Category, Unit, MinStock, Description, CreatedAt, UpdatedAt FROM StockCards {where} ORDER BY Code";
         var result = await conn.QueryAsync<StockCard>(new CommandDefinition(sql, new { CardType = cardType }, cancellationToken: cancellationToken)).ConfigureAwait(false);
         return result.ToList();
     }
@@ -317,13 +333,17 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
         try
         {
             ValidateBulkCardsForInsert(list, conn, trans);
+            string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             var sql = """
-                INSERT INTO StockCards (Code, Name, CardType, ParentId, Category, Unit, MinStock, Description)
-                VALUES (@Code, @Name, @CardType, @ParentId, @Category, @Unit, @MinStock, @Description);
+                INSERT INTO StockCards (Code, Name, CardType, ParentId, Category, Unit, MinStock, Description, CreatedAt, UpdatedAt)
+                VALUES (@Code, @Name, @CardType, @ParentId, @Category, @Unit, @MinStock, @Description, @CreatedAt, @UpdatedAt);
                 SELECT last_insert_rowid();
                 """;
             foreach (var card in list)
             {
+                if (string.IsNullOrWhiteSpace(card.CreatedAt))
+                    card.CreatedAt = now;
+                card.UpdatedAt = now;
                 card.Id = conn.ExecuteScalar<int>(sql, card, transaction: trans);
                 LogAudit(conn, trans, "Insert", "StockCards", card.Id, $"Code: {card.Code}, Name: {card.Name}");
             }
@@ -346,13 +366,17 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
         try
         {
             ValidateBulkCardsForInsert(list, conn, (SqliteTransaction)trans);
+            string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             var sql = """
-                INSERT INTO StockCards (Code, Name, CardType, ParentId, Category, Unit, MinStock, Description)
-                VALUES (@Code, @Name, @CardType, @ParentId, @Category, @Unit, @MinStock, @Description);
+                INSERT INTO StockCards (Code, Name, CardType, ParentId, Category, Unit, MinStock, Description, CreatedAt, UpdatedAt)
+                VALUES (@Code, @Name, @CardType, @ParentId, @Category, @Unit, @MinStock, @Description, @CreatedAt, @UpdatedAt);
                 SELECT last_insert_rowid();
                 """;
             foreach (var card in list)
             {
+                if (string.IsNullOrWhiteSpace(card.CreatedAt))
+                    card.CreatedAt = now;
+                card.UpdatedAt = now;
                 card.Id = await conn.ExecuteScalarAsync<int>(new CommandDefinition(
                     sql, card, transaction: trans, cancellationToken: cancellationToken));
                 LogAudit(conn, (SqliteTransaction)trans, "Insert", "StockCards", card.Id, $"Code: {card.Code}, Name: {card.Name}");
@@ -367,7 +391,7 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
     }
 
     private static string BuildStockBalancesSql(string where) => $"""
-        SELECT s.Id, s.Code, s.Name, s.CardType, s.ParentId, s.Category, s.Unit, s.MinStock, s.Description,
+        SELECT s.Id, s.Code, s.Name, s.CardType, s.ParentId, s.Category, s.Unit, s.MinStock, s.Description, s.CreatedAt, s.UpdatedAt,
                u.Name as ParentName,
                CAST(COALESCE(SUM(CASE WHEN h.Type IN ('Entry', 'Giris', 'Giriş') THEN h.Quantity ELSE 0 END), 0) AS REAL) as TotalEntry,
                CAST(COALESCE(SUM(CASE WHEN h.Type IN ('Exit', 'Cikis', 'Çıkış') THEN h.Quantity ELSE 0 END), 0) AS REAL) as TotalExit,
@@ -461,7 +485,7 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
                 LIMIT @Limit OFFSET @Offset
             )
             SELECT 
-                s.Id, s.Code, s.Name, s.CardType, s.ParentId, s.Category, s.Unit, s.MinStock, s.Description,
+                s.Id, s.Code, s.Name, s.CardType, s.ParentId, s.Category, s.Unit, s.MinStock, s.Description, s.CreatedAt, s.UpdatedAt,
                 u.Name as ParentName,
                 CAST(COALESCE(entry.TotalEntry, 0) AS REAL) as TotalEntry,
                 CAST(COALESCE(exit.TotalExit, 0) AS REAL) as TotalExit,

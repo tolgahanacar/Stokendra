@@ -138,7 +138,8 @@ public partial class AddStockCardViewModel : ViewModelBase
                 Category = Category ?? "",
                 Unit = string.IsNullOrWhiteSpace(Unit) ? LocalizationManager.L("default_unit") : Unit.Trim(),
                 CardType = SelectedTypeIndex == 1 ? "Parent" : "Child",
-                ParentId = SelectedTypeIndex == 0 ? SelectedParent?.Id : null
+                ParentId = SelectedTypeIndex == 0 ? SelectedParent?.Id : null,
+                CreatedAt = _editingCard?.CreatedAt ?? ""
             };
 
             CloseAction?.Invoke(true);

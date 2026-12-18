@@ -20,7 +20,7 @@ public sealed class ServiceRecordRepository(IDbConnectionFactory connectionFacto
         var @params = new DynamicParameters();
         string where = BuildWhereClause(start, end, search, @params);
 
-        var sql = $"SELECT Id, DeviceName, SerialNumber, Company, ServiceDate, Description, Issue, Result FROM ServiceRecords {where} ORDER BY ServiceDate DESC, Id DESC";
+        var sql = $"SELECT Id, DeviceName, SerialNumber, Company, ServiceDate, Issue, Result FROM ServiceRecords {where} ORDER BY ServiceDate DESC, Id DESC";
 
         var result = await conn.QueryAsync<ServiceRecord>(new CommandDefinition(
             sql, @params, cancellationToken: cancellationToken));
@@ -190,7 +190,7 @@ public sealed class ServiceRecordRepository(IDbConnectionFactory connectionFacto
         string where = BuildWhereClause(start, end, search, @params);
         
         var sql = $"""
-            SELECT Id, DeviceName, SerialNumber, Company, ServiceDate, Description, Issue, Result 
+            SELECT Id, DeviceName, SerialNumber, Company, ServiceDate, Issue, Result 
             FROM ServiceRecords 
             {where} 
             ORDER BY ServiceDate DESC, Id DESC 

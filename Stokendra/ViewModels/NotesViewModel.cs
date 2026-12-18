@@ -382,8 +382,7 @@ public partial class NotesViewModel : ViewModelBase
                         Title = title,
                         Content = content,
                         CreatedAt = date,
-                        UpdatedAt = DateTime.Now,
-                        Date = date
+                        UpdatedAt = DateTime.Now
                     };
                 });
                 

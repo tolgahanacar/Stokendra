@@ -226,4 +226,39 @@ public class StockCardRepositoryTests : IDisposable
         card.Category = "Mobilya";
         Assert.True(card.MatchesSearch("mobilya"));
     }
+
+    [Fact]
+    public async Task Test_StockCard_CreatedAt_And_UpdatedAt_AreTracked_And_Preserved()
+    {
+        var card = new StockCard
+        {
+            Code = "TS-001",
+            Name = "Tarihli Kart",
+            CardType = "Child",
+            CreatedAt = "2025-01-15 08:30:00"
+        };
+
+        await _repository.AddAsync(card);
+
+        var loaded = await _repository.GetByIdAsync(card.Id);
+        Assert.NotNull(loaded);
+        Assert.Equal("2025-01-15 08:30:00", loaded!.CreatedAt);
+        Assert.False(string.IsNullOrWhiteSpace(loaded.UpdatedAt));
+
+        string firstUpdatedAt = loaded.UpdatedAt;
+        await Task.Delay(1100); // Ensure second-precision timestamp advances
+
+        loaded.Name = "Tarihli Kart Güncel";
+        await _repository.UpdateAsync(loaded);
+
+        var afterUpdate = await _repository.GetByIdAsync(card.Id);
+        Assert.NotNull(afterUpdate);
+        Assert.Equal("2025-01-15 08:30:00", afterUpdate!.CreatedAt);
+        Assert.NotEqual(firstUpdatedAt, afterUpdate.UpdatedAt);
+
+        var paged = await _repository.GetPagedAsync(1, 10, "TS-001");
+        Assert.Single(paged);
+        Assert.Equal("2025-01-15 08:30:00", paged[0].CreatedAt);
+        Assert.Equal(afterUpdate.UpdatedAt, paged[0].UpdatedAt);
+    }
 }

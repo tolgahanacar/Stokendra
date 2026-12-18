@@ -20,7 +20,7 @@ public sealed class NoteRepository : RepositoryBase, INoteRepository
     public async Task<List<Note>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         using var conn = ConnectionFactory.CreateConnection();
-        var sql = "SELECT Id, Date, Title, Content, CreatedAt, UpdatedAt FROM Notes ORDER BY CreatedAt DESC, Id DESC";
+        var sql = "SELECT Id, Title, Content, CreatedAt, UpdatedAt FROM Notes ORDER BY CreatedAt DESC, Id DESC";
         var result = await conn.QueryAsync<Note>(new CommandDefinition(sql, cancellationToken: cancellationToken));
         return result.ToList();
     }
@@ -28,7 +28,7 @@ public sealed class NoteRepository : RepositoryBase, INoteRepository
     public async Task<List<Note>> GetPagedAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         using var conn = ConnectionFactory.CreateConnection();
-        const string sql = "SELECT Id, Date, Title, Content, CreatedAt, UpdatedAt FROM Notes ORDER BY CreatedAt DESC, Id DESC LIMIT @Limit OFFSET @Offset";
+        const string sql = "SELECT Id, Title, Content, CreatedAt, UpdatedAt FROM Notes ORDER BY CreatedAt DESC, Id DESC LIMIT @Limit OFFSET @Offset";
         var result = await conn.QueryAsync<Note>(new CommandDefinition(
             sql,
             new { Limit = pageSize, Offset = Math.Max(0, (page - 1) * pageSize) },
@@ -51,12 +51,11 @@ public sealed class NoteRepository : RepositoryBase, INoteRepository
         note.UpdatedAt = DateTime.Now;
 
         using var conn = ConnectionFactory.CreateConnection();
-        var sql = @"INSERT INTO Notes (Date, Title, Content, CreatedAt, UpdatedAt) 
-                    VALUES (@Date, @Title, @Content, @CreatedAt, @UpdatedAt);
+        var sql = @"INSERT INTO Notes (Title, Content, CreatedAt, UpdatedAt) 
+                    VALUES (@Title, @Content, @CreatedAt, @UpdatedAt);
                     SELECT last_insert_rowid();";
         
         note.Id = await conn.ExecuteScalarAsync<int>(new CommandDefinition(sql, new {
-            Date = note.Date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             note.Title,
             Content = note.Content ?? "",
             CreatedAt = note.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
@@ -72,10 +71,9 @@ public sealed class NoteRepository : RepositoryBase, INoteRepository
 
         note.UpdatedAt = DateTime.Now;
         using var conn = ConnectionFactory.CreateConnection();
-        var sql = "UPDATE Notes SET Date=@Date, Title=@Title, Content=@Content, CreatedAt=@CreatedAt, UpdatedAt=@UpdatedAt WHERE Id=@Id";
+        var sql = "UPDATE Notes SET Title=@Title, Content=@Content, CreatedAt=@CreatedAt, UpdatedAt=@UpdatedAt WHERE Id=@Id";
         
         await conn.ExecuteAsync(new CommandDefinition(sql, new {
-            Date = note.Date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             note.Title,
             Content = note.Content ?? "",
             CreatedAt = note.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
@@ -102,9 +100,8 @@ public sealed class NoteRepository : RepositoryBase, INoteRepository
         try
         {
             string nowStr = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            var sql = "UPDATE Notes SET Date=@Date, Title=@Title, Content=@Content, CreatedAt=@CreatedAt, UpdatedAt=@UpdatedAt WHERE Id=@Id";
+            var sql = "UPDATE Notes SET Title=@Title, Content=@Content, CreatedAt=@CreatedAt, UpdatedAt=@UpdatedAt WHERE Id=@Id";
             var payload = list.Select(n => new {
-                Date = n.Date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                 Title = n.Title.Trim(),
                 Content = n.Content ?? "",
                 CreatedAt = n.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
@@ -157,10 +154,9 @@ public sealed class NoteRepository : RepositoryBase, INoteRepository
         using var trans = await conn.BeginTransactionAsync(cancellationToken);
         try
         {
-            var sql = @"INSERT INTO Notes (Date, Title, Content, CreatedAt, UpdatedAt) 
-                        VALUES (@Date, @Title, @Content, @CreatedAt, @UpdatedAt)";
+            var sql = @"INSERT INTO Notes (Title, Content, CreatedAt, UpdatedAt) 
+                        VALUES (@Title, @Content, @CreatedAt, @UpdatedAt)";
             var data = list.Select(n => new {
-                Date = n.Date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                 Title = n.Title.Trim(),
                 Content = n.Content ?? "",
                 CreatedAt = n.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),

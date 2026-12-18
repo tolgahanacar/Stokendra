@@ -83,7 +83,7 @@
                       SelectionChanged="CardsGrid_SelectionChanged">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="{infra:L code_no}"       Binding="{Binding Code}"        Width="80"  MinWidth="60"/>
-                    <DataGridTextColumn Header="{infra:L stock_name}"    Binding="{Binding Name}"        Width="2*"  MinWidth="120"/>
+                    <DataGridTextColumn Header="{infra:L stock_name}"    Binding="{Binding Name}"        Width="1.25*" MinWidth="110"/>
                     <DataGridTextColumn Header="{infra:L card_type}"     Binding="{Binding CardTypeDisplay}" Width="95" MinWidth="75"/>
                     <DataGridTextColumn Header="{infra:L parent_card}"   Binding="{Binding ParentName}"  Width="*"   MinWidth="120"/>
                     <DataGridTextColumn Header="{infra:L category}"      Binding="{Binding Category}"    Width="*"   MinWidth="80"/>

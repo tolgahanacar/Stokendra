@@ -26,8 +26,8 @@ public sealed partial class Database
                 Category TEXT DEFAULT '',
                 CardType TEXT NOT NULL DEFAULT 'Child',
                 ParentId INTEGER DEFAULT NULL,
-                CreatedAt TEXT DEFAULT '',
-                UpdatedAt TEXT DEFAULT '',
+                CreatedAt TEXT DEFAULT (datetime('now', 'localtime')),
+                UpdatedAt TEXT DEFAULT (datetime('now', 'localtime')),
                 Unit TEXT DEFAULT 'Adet'
             )",
             @"CREATE TABLE IF NOT EXISTS StockMovements (
@@ -40,7 +40,7 @@ public sealed partial class Database
                 Date TEXT NOT NULL,
                 Description TEXT DEFAULT ''
             )",
-            "CREATE TABLE IF NOT EXISTS Notes (Id INTEGER PRIMARY KEY AUTOINCREMENT, Date TEXT NOT NULL, Title TEXT NOT NULL, Content TEXT DEFAULT '', CreatedAt TEXT DEFAULT '', UpdatedAt TEXT DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS Notes (Id INTEGER PRIMARY KEY AUTOINCREMENT, Title TEXT NOT NULL, Content TEXT DEFAULT '', CreatedAt TEXT DEFAULT '', UpdatedAt TEXT DEFAULT '')",
             "CREATE TABLE IF NOT EXISTS Units (Id INTEGER PRIMARY KEY AUTOINCREMENT, Name TEXT NOT NULL UNIQUE)",
             "CREATE TABLE IF NOT EXISTS Departments (Id INTEGER PRIMARY KEY AUTOINCREMENT, Name TEXT NOT NULL UNIQUE)",
             "CREATE TABLE IF NOT EXISTS AuditLog (Id INTEGER PRIMARY KEY AUTOINCREMENT, Date TEXT NOT NULL, Action TEXT NOT NULL, TableName TEXT NOT NULL, RecordId INTEGER DEFAULT 0, Details TEXT DEFAULT '')",
@@ -52,7 +52,6 @@ public sealed partial class Database
                 SerialNumber TEXT DEFAULT '',
                 Company TEXT DEFAULT '',
                 ServiceDate TEXT NOT NULL,
-                Description TEXT DEFAULT '',
                 Issue TEXT DEFAULT '',
                 Result TEXT DEFAULT ''
             )"
@@ -142,6 +141,28 @@ public sealed partial class Database
 
         if (ColumnExists(connection, transaction, "StockCards", "UnitPrice"))
             TryAlter(connection, transaction, "ALTER TABLE StockCards DROP COLUMN UnitPrice;");
+    }
+
+    private static void MigrateToV16(SqliteConnection connection, SqliteTransaction? transaction)
+    {
+        if (TableExists(connection, transaction, "ServiceRecords") &&
+            ColumnExists(connection, transaction, "ServiceRecords", "Description"))
+        {
+            TryAlter(connection, transaction,
+                "UPDATE ServiceRecords SET Issue = Description WHERE (Issue IS NULL OR TRIM(Issue) = '') AND Description IS NOT NULL AND TRIM(Description) <> '';");
+            TryAlter(connection, transaction, "ALTER TABLE ServiceRecords DROP COLUMN Description;");
+        }
+
+        if (TableExists(connection, transaction, "Notes") &&
+            ColumnExists(connection, transaction, "Notes", "Date"))
+        {
+            TryAlter(connection, transaction,
+                "UPDATE Notes SET CreatedAt = Date WHERE (CreatedAt IS NULL OR TRIM(CreatedAt) = '') AND Date IS NOT NULL AND TRIM(Date) <> '';");
+            TryAlter(connection, transaction,
+                "UPDATE Notes SET UpdatedAt = CreatedAt WHERE (UpdatedAt IS NULL OR TRIM(UpdatedAt) = '') AND CreatedAt IS NOT NULL AND TRIM(CreatedAt) <> '';");
+            TryAlter(connection, transaction, "DROP INDEX IF EXISTS IX_Notes_Date;");
+            TryAlter(connection, transaction, "ALTER TABLE Notes DROP COLUMN Date;");
+        }
     }
 
     private static void MigrateToV13(SqliteConnection connection, SqliteTransaction? transaction)
@@ -456,7 +477,7 @@ public sealed partial class Database
         TryAlter(connection, transaction, "CREATE INDEX IF NOT EXISTS IX_Movements_Type_Date_Id ON StockMovements(Type, Date DESC, Id DESC)");
         TryAlter(connection, transaction, "CREATE INDEX IF NOT EXISTS IX_Movements_Recipient ON StockMovements(Recipient)");
         TryAlter(connection, transaction, "CREATE INDEX IF NOT EXISTS IX_Movements_Type_Qty ON StockMovements(Type, Quantity)");
-        TryAlter(connection, transaction, "CREATE INDEX IF NOT EXISTS IX_Notes_Date ON Notes(Date DESC)");
+        TryAlter(connection, transaction, "DROP INDEX IF EXISTS IX_Notes_Date");
         TryAlter(connection, transaction, "CREATE INDEX IF NOT EXISTS IX_Notes_CreatedAt_Id ON Notes(CreatedAt DESC, Id DESC)");
         TryAlter(connection, transaction, "CREATE INDEX IF NOT EXISTS IX_StockCards_ParentId ON StockCards(ParentId)");
         TryAlter(connection, transaction, "CREATE INDEX IF NOT EXISTS IX_ServiceRecords_Date_Id ON ServiceRecords(ServiceDate DESC, Id DESC)");

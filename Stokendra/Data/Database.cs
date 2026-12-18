@@ -17,7 +17,7 @@ public sealed partial class Database : IDisposable
     private readonly string _databasePath;
     private readonly string _connectionString;
 
-    private const int CurrentSchemaVersion = 15;
+    private const int CurrentSchemaVersion = 16;
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
     private const int PasswordIterationsV2 = 20000;
     private const int PasswordIterationsV3 = 120000;
@@ -123,6 +123,7 @@ public sealed partial class Database : IDisposable
                 if (version < 13) MigrateToV13(connection, null);
                 if (version < 14) MigrateToV14(connection, null);
                 if (version < 15) MigrateToV15(connection, null);
+                if (version < 16) MigrateToV16(connection, null);
             }
 
             EnsureSchema(connection, null);

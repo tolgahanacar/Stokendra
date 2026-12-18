@@ -12,10 +12,6 @@ public partial class Note : ObservableObject
     [ObservableProperty]
     private int _id;
 
-    /// <summary>Note date and time (legacy).</summary>
-    [ObservableProperty]
-    private DateTime _date = DateTime.Now;
-
     /// <summary>Creation date.</summary>
     [ObservableProperty]
     private DateTime _createdAt = DateTime.Now;
@@ -33,5 +29,5 @@ public partial class Note : ObservableObject
     private string _content = string.Empty;
 
     /// <inheritdoc/>
-    public override string ToString() => $"[{Date:dd.MM.yyyy}] {Title}";
+    public override string ToString() => $"[{CreatedAt:dd.MM.yyyy}] {Title}";
 }

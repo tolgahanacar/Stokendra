@@ -95,6 +95,14 @@ public partial class StockCard : ObservableObject
     [ObservableProperty]
     private string _parentName = string.Empty;
 
+    /// <summary>Creation timestamp in database (yyyy-MM-dd HH:mm:ss).</summary>
+    [ObservableProperty]
+    private string _createdAt = string.Empty;
+
+    /// <summary>Last update timestamp in database (yyyy-MM-dd HH:mm:ss).</summary>
+    [ObservableProperty]
+    private string _updatedAt = string.Empty;
+
     /// <summary>Localized display name for card type.</summary>
     public string CardTypeDisplay => CardTypeEnum switch
     {

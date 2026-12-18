@@ -195,14 +195,14 @@ public class BackupService : IBackupService
 
     private async Task ExportStokKartlariAsync(string tempDir)
     {
-        string[] headers = { "KodNo", "Stok Adı", "Kategori", "Birim", "MinStok", "Açıklama" };
+        string[] headers = { "KodNo", "Stok Adı", "Kategori", "Birim", "MinStok", "Açıklama", "Oluşturulma Tarihi", "Güncellenme Tarihi" };
         string filePath = Path.Combine(tempDir, "StokKartlari.xlsx");
         await Task.Run(() => ExcelService.ExportStreaming(
             filePath,
             "StokKartlari",
             headers,
             StreamPaged((page, size) => _stockCardRepository.GetPagedAsync(page, size, null, null).GetAwaiter().GetResult()),
-            k => new object?[] { k.Code, k.Name, k.Category, k.Unit, k.MinStock, k.Description }
+            k => new object?[] { k.Code, k.Name, k.Category, k.Unit, k.MinStock, k.Description, k.CreatedAt, k.UpdatedAt }
         ));
     }
 

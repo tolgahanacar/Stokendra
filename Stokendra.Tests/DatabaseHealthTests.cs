@@ -141,4 +141,111 @@ public class DatabaseHealthTests : IDisposable
         Assert.DoesNotContain("<script>", escaped);
         Assert.Contains("&lt;script&gt;", escaped);
     }
+
+    [Fact]
+    public async Task Test_Migration_V15_To_V16_Drops_ServiceRecords_Description_And_Notes_Date()
+    {
+        string v15Path = Path.Combine(Path.GetTempPath(), $"Stokendra_Test_V15Mig_{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var setupConn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={v15Path};Pooling=False"))
+            {
+                setupConn.Open();
+                using var cmd = setupConn.CreateCommand();
+                cmd.CommandText = """
+                    CREATE TABLE StockCards (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Name TEXT NOT NULL,
+                        Code TEXT NOT NULL COLLATE NOCASE,
+                        Description TEXT DEFAULT '',
+                        MinStock INTEGER DEFAULT 0,
+                        Category TEXT DEFAULT '',
+                        CardType TEXT NOT NULL DEFAULT 'Child',
+                        ParentId INTEGER DEFAULT NULL,
+                        CreatedAt TEXT DEFAULT '',
+                        UpdatedAt TEXT DEFAULT '',
+                        Unit TEXT DEFAULT 'Adet'
+                    );
+                    CREATE TABLE Notes (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Date TEXT NOT NULL,
+                        Title TEXT NOT NULL,
+                        Content TEXT DEFAULT '',
+                        CreatedAt TEXT DEFAULT '',
+                        UpdatedAt TEXT DEFAULT ''
+                    );
+                    CREATE INDEX IX_Notes_Date ON Notes(Date DESC);
+                    CREATE TABLE ServiceRecords (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        DeviceName TEXT NOT NULL,
+                        SerialNumber TEXT DEFAULT '',
+                        Company TEXT DEFAULT '',
+                        ServiceDate TEXT NOT NULL,
+                        Description TEXT DEFAULT '',
+                        Issue TEXT DEFAULT '',
+                        Result TEXT DEFAULT ''
+                    );
+                    INSERT INTO Notes (Date, Title, Content, CreatedAt, UpdatedAt)
+                    VALUES ('2025-04-12 10:30:00', 'Eski Not', 'İçerik', '', '');
+                    INSERT INTO ServiceRecords (DeviceName, SerialNumber, Company, ServiceDate, Description, Issue, Result)
+                    VALUES ('Yazıcı', 'SN-01', 'Servis AŞ', '2025-04-12 11:00:00', 'Eski açıklama verisi', '', 'Onarıldı');
+                    PRAGMA user_version = 15;
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+
+            using var migratedDb = new Database(v15Path);
+
+            using (var verifyConn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={v15Path};Pooling=False"))
+            {
+                verifyConn.Open();
+
+                using var verCmd = verifyConn.CreateCommand();
+                verCmd.CommandText = "PRAGMA user_version;";
+                Assert.Equal(16, Convert.ToInt32(verCmd.ExecuteScalar()));
+
+                static bool HasCol(Microsoft.Data.Sqlite.SqliteConnection c, string tbl, string col)
+                {
+                    using var ti = c.CreateCommand();
+                    ti.CommandText = $"PRAGMA table_info({tbl});";
+                    using var r = ti.ExecuteReader();
+                    while (r.Read())
+                    {
+                        if (string.Equals(r.GetString(1), col, StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                    return false;
+                }
+
+                Assert.False(HasCol(verifyConn, "ServiceRecords", "Description"));
+                Assert.False(HasCol(verifyConn, "Notes", "Date"));
+
+                using var idxCmd = verifyConn.CreateCommand();
+                idxCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_Notes_Date';";
+                Assert.Equal(0, Convert.ToInt32(idxCmd.ExecuteScalar()));
+            }
+
+            var factory = new SqliteConnectionFactory(v15Path);
+            var noteRepo = new Stokendra.Data.Repositories.NoteRepository(factory);
+            var svcRepo = new Stokendra.Data.Repositories.ServiceRecordRepository(factory);
+
+            var notes = await noteRepo.GetAllAsync();
+            Assert.Single(notes);
+            Assert.Equal("Eski Not", notes[0].Title);
+            Assert.Equal(new DateTime(2025, 4, 12, 10, 30, 0), notes[0].CreatedAt);
+
+            var services = await svcRepo.GetAllAsync(null, null, null);
+            Assert.Single(services);
+            Assert.Equal("Eski açıklama verisi", services[0].Issue);
+            Assert.Equal("Onarıldı", services[0].Result);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (File.Exists(v15Path))
+            {
+                try { File.Delete(v15Path); } catch { }
+            }
+        }
+    }
 }
