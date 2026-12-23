@@ -1,18 +1,13 @@
-## 🚀 Stokendra v7.6.2
+## 🚀 Stokendra v7.6.3
 
-### 📦 Stok Kartları & İlişki Yönetimi
-- **Alt Kart Silinirken Başka Alt Karta Devretme (`DeleteStockCardWindow`):** Alt stok kartları silinirken tüm geçmiş stok giriş/çıkış hareketlerini arama destekli hedef listesinden seçilen başka bir alt karta tek adımda atomik olarak devretme özelliği eklendi. Devredilen tüm kayıtlar Stok Hareketleri ve Raporlar ekranlarında yeni alt kartın kodu ve adıyla görünür.
-- **Üst Kart Silme Uyarısı:** Bağlı alt kartı bulunan bir üst kart silinmek istendiğinde silme onayı sormadan doğrudan bağlı alt kart sayısını belirten açıklayıcı uyarı gösterilir.
-- **Düzenlemede Kart Tipi Kilidi:** Mevcut stok kartları düzenlenirken ilişkisel tutarlılığın korunması için **Kart Tipi** (Alt Kart / Üst Kart) alanı kilitlendi; üst kart isim güncellemeleri bağlı tüm alt kartlara anında yansır.
+### 🛠️ Notlar Sekmesi Seçim Düzeltmesi (Hotfix)
+- **Orijinal Seçim Yapısı Korunarak Tekli Seçimi Bırakma:** `NotesView.axaml` orijinal temiz yapısına döndürüldü. Avalonia `ListBox` üzerindeki `Ctrl+Click` ve `Shift+Click` çoklu seçim davranışına hiç müdahale etmeden, yalnızca zaten seçili olan tek nota (veya tik kutusuna) tekrar tıklandığında `PointerReleased` sonrasında seçimin güvenle bırakılması (`UnselectAll`) sağlandı.
+- **Kart Arası Boşluk & Sol Sütun Tıklama Düzeltmesi:** Not kartlarının sol tarafındaki ayrı `Border` olay yakalayıcısı ve kartlar arası boşluğa tıklanınca çoklu seçimin sıfırlanması sorunu giderildi.
 
-### 🎨 Arayüz & Kullanılabilirlik İyileştirmeleri
-- **Raporlar Yatay Çubuk Grafik Etiketleri:** Raporlar sekmesindeki tüketim çubuk grafiğinin alt etiketleri `-45°` eğik görünümden çıkarılıp `0°` yatay hizalamaya alındı; `CRG725/CE285A` gibi birleşik/uzun stok kodları kesilmeden okunacak şekilde akıllı satır sarma uygulandı.
-- **Notlar Esnek Seçim Bırakma:** Notlar sekmesinde Ctrl/Shift çoklu seçimi ve çift tıkla düzenleme korunarak, tik (`CheckBox`) kutusuna tıklandığında veya tek seçili nota tekrar tıklandığında seçimin bırakılması sağlandı.
-- **Rehber & İkon Güncellemeleri:** Rehber sekmesinde rakamların yanında bozuk glif oluşturan `U+20E3` numara karakterleri temizlenip tüm rehber içerikleri yenilendi; **Toplu Stok Hareketi** buton simgesi `⚡` olarak güncellendi.
-
-### 🔐 Güvenlik & Mimari Sıkılaştırmalar
-- **PBKDF2-SHA512 Korumalı Kurtarma Şifresi:** Kurtarma kodu diskte (`ayarlar.json`) ve veritabanında (`AppConfig`) düz metin bırakılmadan **600.000 iterasyonlu PBKDF2-HMAC-SHA512** + 128-bit rastgele tuz ile şifreli saklama yapısına geçirildi.
-- **Altyapı & Ölçeklenebilirlik:** Tekli modal pencerelere doğrudan oturum rol korumaları (`RBAC`) eklendi; Stok Hareketleri dışa aktarma/yazdırmadaki 50.000 satır sınırı sayfalı akışla kaldırıldı; `BackupService` senkron sayfalama akışına geçirildi; `DataEvents` zayıf referans (`WeakReference`) yönetimine alındı ve Ayarlar'a varsayılan veritabanı yoluna sıfırlama seçeneği eklendi.
+### 📦 v7.6.2 ile Gelen Başlıca Özellikler
+- **Alt Kart Silinirken Başka Alt Karta Devretme (`DeleteStockCardWindow`):** Silinen alt kartların tüm geçmiş hareketlerini başka bir alt karta atomik olarak devretme, bağlı alt kartı olan üst kartlar için silme uyarısı ve düzenlemede kart tipi kilidi.
+- **Yatay Rapor Grafikleri & Rehber Düzeltmeleri:** Raporlar sekmesinde kesilmeyen yatay eksenli çubuk grafik etiketleri, yenilenen `⚡ Toplu Stok Hareketi` simgesi ve temizlenen Rehber içerikleri.
+- **PBKDF2-SHA512 Korumalı Kurtarma Kodu:** Kurtarma şifresinin diskte ve veritabanında düz metin bırakılmadan 600.000 iterasyonlu PBKDF2-SHA512 ile şifreli saklanması.
 
 ### ✅ Doğrulama
-- Yeni çapraz etki, kart devri, kriptografi ve arayüz testleri dahil tüm **178/178** otomatik birim ve entegrasyon testi (.NET 10) hatasız geçti.
+- Gerçek yönlendirilmiş işaretçi olaylarıyla (`PointerPressed` / `PointerReleased` & pointer capture) doğrulanan Notlar seçim testi dahil tüm **178/178** birim ve entegrasyon testi (.NET 10) hatasız geçti.

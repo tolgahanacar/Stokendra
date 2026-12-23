@@ -751,28 +751,111 @@ public class PerformanceAndUiImprovementsTests : IDisposable
         Assert.Contains("CE285A", labelManyBars);
     }
 
+    private sealed class VisualHostListBox : Avalonia.Controls.ListBox
+    {
+        public void AttachTestContainer(Avalonia.Controls.ListBoxItem item)
+        {
+            LogicalChildren.Add(item);
+            VisualChildren.Add(item);
+        }
+    }
+
     [Fact]
     public void Test_NotesView_SingleSelectDeselectAndCheckboxToggle_WorksCleanly()
     {
-        Assert.True(Stokendra.Views.NotesView.ShouldDeselectSingleSelectedItem(1, isTargetSelected: true));
-        Assert.False(Stokendra.Views.NotesView.ShouldDeselectSingleSelectedItem(1, isTargetSelected: false));
-        Assert.False(Stokendra.Views.NotesView.ShouldDeselectSingleSelectedItem(3, isTargetSelected: true));
+        var note1 = new Note { Id = 10, Title = "Not 1" };
+        var note2 = new Note { Id = 20, Title = "Not 2" };
 
-        var note1 = new Note { Id = 1, Title = "Not 1" };
-        var note2 = new Note { Id = 2, Title = "Not 2" };
-        var listBox = new Avalonia.Controls.ListBox
+        var listBox = new VisualHostListBox
         {
             ItemsSource = new[] { note1, note2 },
             SelectionMode = Avalonia.Controls.SelectionMode.Multiple
         };
+
         var item1 = new Avalonia.Controls.ListBoxItem { DataContext = note1 };
+        var item2 = new Avalonia.Controls.ListBoxItem { DataContext = note2 };
+        listBox.AttachTestContainer(item1);
+        listBox.AttachTestContainer(item2);
 
-        // Toggle ON via checkbox
-        Stokendra.Views.NotesView.ToggleItemSelection(listBox, item1);
-        Assert.Contains(note1, listBox.SelectedItems!.Cast<object>());
+        Stokendra.Views.NotesView.AttachSingleClickDeselect(listBox);
 
-        // Toggle OFF via checkbox when single item selected -> releases selection!
-        Stokendra.Views.NotesView.ToggleItemSelection(listBox, item1);
+        var pointer = new Avalonia.Input.Pointer(1, Avalonia.Input.PointerType.Mouse, true);
+        var updateMethod = typeof(Avalonia.Controls.Primitives.SelectingItemsControl).GetMethod(
+            "UpdateSelection",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+            null,
+            new[] { typeof(int), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool) },
+            null)!;
+
+        void SimulateClick(Avalonia.Controls.ListBoxItem targetItem, double x = 80, int clickCount = 1, Avalonia.Input.KeyModifiers modifiers = Avalonia.Input.KeyModifiers.None)
+        {
+            var pressProps = new Avalonia.Input.PointerPointProperties(Avalonia.Input.RawInputModifiers.LeftMouseButton, Avalonia.Input.PointerUpdateKind.LeftButtonPressed);
+            var pressedArgs = new Avalonia.Input.PointerPressedEventArgs(
+                targetItem,
+                pointer,
+                listBox,
+                new Avalonia.Point(x, 10),
+                0,
+                pressProps,
+                modifiers,
+                clickCount)
+            {
+                RoutedEvent = Avalonia.Input.InputElement.PointerPressedEvent
+            };
+            // Raise on targetItem so Tunnel routes listBox -> targetItem with e.Source == targetItem!
+            targetItem.RaiseEvent(pressedArgs);
+
+            int idx = ReferenceEquals(targetItem, item1) ? 0 : 1;
+            bool shift = modifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift);
+            bool ctrl = modifiers.HasFlag(Avalonia.Input.KeyModifiers.Control);
+            updateMethod.Invoke(listBox, new object[] { idx, true, shift, ctrl, false, false });
+
+            // On PointerReleased, pointer capture routes directly to listBox (e.Source == listBox),
+            // AND Avalonia's ListBox.OnPointerReleased re-applies single selection before Bubble completes!
+            if (modifiers == Avalonia.Input.KeyModifiers.None)
+            {
+                updateMethod.Invoke(listBox, new object[] { idx, true, false, false, false, false });
+            }
+
+            var releaseProps = new Avalonia.Input.PointerPointProperties(Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PointerUpdateKind.LeftButtonReleased);
+            var releasedArgs = new Avalonia.Input.PointerReleasedEventArgs(
+                listBox,
+                pointer,
+                listBox,
+                new Avalonia.Point(x, 10),
+                10,
+                releaseProps,
+                modifiers,
+                Avalonia.Input.MouseButton.Left)
+            {
+                RoutedEvent = Avalonia.Input.InputElement.PointerReleasedEvent
+            };
+            listBox.RaiseEvent(releasedArgs);
+        }
+
+        // 1. Click Note 1 -> selects Note 1
+        SimulateClick(item1);
+        Assert.Single(listBox.SelectedItems!);
+        Assert.True(Stokendra.Views.NotesView.IsSameSingleSelectedNote(listBox, 10));
+
+        // 2. Click Note 1 AGAIN -> unselects Note 1 even AFTER Avalonia re-selects on PointerReleased & pointer capture!
+        SimulateClick(item1);
+        Assert.Empty(listBox.SelectedItems!);
+
+        // 3. Click Note 1 -> selects Note 1; Click Note 2 -> switches to Note 2 (does NOT unselect!)
+        SimulateClick(item1);
+        Assert.Single(listBox.SelectedItems!);
+        SimulateClick(item2);
+        Assert.Single(listBox.SelectedItems!);
+        Assert.Equal(20, ((Note)listBox.SelectedItems![0]!).Id);
+
+        // 4. Multi-select Note 1 + Note 2 with Shift -> plain click Note 2 collapses to Note 2; next click unselects Note 2
+        SimulateClick(item1, modifiers: Avalonia.Input.KeyModifiers.Shift);
+        Assert.Equal(2, listBox.SelectedItems!.Count);
+        SimulateClick(item2);
+        Assert.Single(listBox.SelectedItems!);
+        Assert.Equal(20, ((Note)listBox.SelectedItems![0]!).Id);
+        SimulateClick(item2);
         Assert.Empty(listBox.SelectedItems!);
     }
 

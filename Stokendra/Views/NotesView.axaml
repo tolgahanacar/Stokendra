@@ -100,18 +100,11 @@
                                     </Transitions>
                                 </Border.Transitions>
                                 <Grid ColumnDefinitions="Auto,*">
-                                    <Border Grid.Column="0"
-                                            Tag="NoteCheckBox"
-                                            Background="Transparent"
-                                            Padding="4"
-                                            Margin="-4,0,12,0"
-                                            Cursor="Hand"
-                                            VerticalAlignment="Center"
-                                            PointerPressed="NoteCheckBox_PointerPressed">
-                                        <CheckBox IsChecked="{Binding $parent[ListBoxItem].IsSelected, Mode=OneWay}"
-                                                  IsHitTestVisible="False"
-                                                  VerticalAlignment="Center"/>
-                                    </Border>
+                                    <CheckBox Grid.Column="0" 
+                                              Margin="0,0,16,0" 
+                                              IsChecked="{Binding $parent[ListBoxItem].IsSelected, Mode=OneWay}"
+                                              IsHitTestVisible="False" 
+                                              VerticalAlignment="Center"/>
                                     <StackPanel Grid.Column="1" Spacing="6">
                                         <TextBlock Text="{Binding Title}"
                                                    FontWeight="Bold"
