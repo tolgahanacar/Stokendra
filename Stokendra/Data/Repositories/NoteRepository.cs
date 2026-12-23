@@ -25,6 +25,13 @@ public sealed class NoteRepository : RepositoryBase, INoteRepository
         return result.ToList();
     }
 
+    public List<Note> GetPaged(int page, int pageSize)
+    {
+        using var conn = ConnectionFactory.CreateConnection();
+        const string sql = "SELECT Id, Title, Content, CreatedAt, UpdatedAt FROM Notes ORDER BY CreatedAt DESC, Id DESC LIMIT @Limit OFFSET @Offset";
+        return conn.Query<Note>(sql, new { Limit = pageSize, Offset = Math.Max(0, (page - 1) * pageSize) }).ToList();
+    }
+
     public async Task<List<Note>> GetPagedAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         using var conn = ConnectionFactory.CreateConnection();

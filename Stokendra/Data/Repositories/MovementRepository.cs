@@ -728,6 +728,18 @@ public sealed class MovementRepository(IDbConnectionFactory connectionFactory)
         }
     }
 
+    public List<StockMovement> GetPaged(int page, int pageSize, int? stockCardId = null, DateTime? startDate = null, DateTime? endDate = null, string? department = null, string? movementType = null, string? category = null, string? searchTerm = null, string? recipient = null)
+    {
+        using var conn = ConnectionFactory.CreateConnection();
+        var @params = new DynamicParameters();
+        string baseQuery = BuildQuery("SELECT h.*, s.Name as StockCardName, s.Code as StockCardCode FROM StockMovements h JOIN StockCards s ON h.StockCardId = s.Id", stockCardId, startDate, endDate, department, movementType, category, searchTerm, recipient, @params);
+        string sql = $"{baseQuery} ORDER BY h.Date DESC, h.Id DESC LIMIT @Limit OFFSET @Offset";
+        @params.Add("Limit", pageSize);
+        @params.Add("Offset", Math.Max(0, (page - 1) * pageSize));
+
+        return conn.Query<StockMovement>(sql, @params).ToList();
+    }
+
     public async Task<List<StockMovement>> GetPagedAsync(int page, int pageSize, int? stockCardId = null, DateTime? startDate = null, DateTime? endDate = null, string? department = null, string? movementType = null, string? category = null, string? searchTerm = null, string? recipient = null, CancellationToken cancellationToken = default)
     {
         using var conn = ConnectionFactory.CreateConnection();

@@ -248,22 +248,85 @@ public partial class StockCardsViewModel : ViewModelBase
     public async Task DeleteCardAsync()
     {
         if (!EnsureCanEditForSession()) return;
+
+        List<StockCard> targets;
         if (SelectedCards.Count >= 2)
         {
-            int count = SelectedCards.Count;
+            targets = SelectedCards.ToList();
+        }
+        else
+        {
+            var single = SelectedCard ?? SelectedCards.FirstOrDefault();
+            if (single == null) return;
+            targets = new List<StockCard> { single };
+        }
+
+        // 1. Üst kart kontrolü: Bağlı alt kartları olan hiçbir üst kart silinemez; doğrudan açıklayıcı uyarı göster
+        var selectedIds = targets.Select(t => t.Id).ToHashSet();
+        foreach (var parentCandidate in targets.Where(t => t.IsParentCard))
+        {
+            var linkedChildren = await _stockCards.GetChildCardsAsync(parentCandidate.Id) ?? new List<StockCard>();
+            int remainingLinkedCount = linkedChildren.Count(c => !selectedIds.Contains(c.Id));
+            if (targets.Count == 1 && linkedChildren.Count > 0)
+            {
+                await _dialogService.ShowMessageAsync(
+                    LocalizationManager.L("warning"),
+                    LocalizationManager.L("parent_card_delete_blocked_msg", parentCandidate.DisplayName, linkedChildren.Count));
+                return;
+            }
+            if (remainingLinkedCount > 0)
+            {
+                await _dialogService.ShowMessageAsync(
+                    LocalizationManager.L("warning"),
+                    LocalizationManager.L("parent_card_delete_blocked_msg", parentCandidate.DisplayName, remainingLinkedCount));
+                return;
+            }
+        }
+
+        // 2. Seçilenlerin tamamı alt kart ise: Devret ve Sil / Kalıcı Sil seçenekli özel diyalog aç
+        if (targets.All(t => !t.IsParentCard))
+        {
+            var deleteVm = new DeleteStockCardViewModel(targets, _stockCards, _movements);
+            if (await _dialogService.ShowDialogAsync(deleteVm) && deleteVm.Completed)
+            {
+                DataEvents.NotifyChanged(DataDomain.StockCards);
+                DataEvents.NotifyChanged(DataDomain.Movements);
+                await LoadAsync();
+
+                if (deleteVm.WasTransferred && deleteVm.TransferredTargetCard != null)
+                {
+                    string sourceDesc = targets.Count == 1
+                        ? targets[0].DisplayName
+                        : LocalizationManager.L("delete_selected_child_cards_summary", targets.Count);
+                    StatusText = LocalizationManager.L(
+                        "transfer_and_delete_success",
+                        sourceDesc,
+                        deleteVm.TransferredTargetCard.DisplayName,
+                        deleteVm.TransferredMovementCount);
+                }
+                else
+                {
+                    StatusText = LocalizationManager.L("bulk_delete_success", targets.Count);
+                }
+            }
+            return;
+        }
+
+        // 3. Bağlı alt kartı olmayan üst kart (veya üst+bağlı tüm alt kartlar birlikte) silme onayı
+        if (targets.Count >= 2)
+        {
             bool confirm = await _dialogService.ShowConfirmAsync(
-                LocalizationManager.L("confirm_bulk_delete_title"), 
-                LocalizationManager.L("confirm_bulk_delete", count)
-            );
-            
+                LocalizationManager.L("confirm_bulk_delete_title"),
+                LocalizationManager.L("confirm_bulk_delete", targets.Count));
             if (!confirm) return;
 
             try
             {
-                await _stockCards.DeleteBulkAsync(SelectedCards.Select(c => c.Id).ToList());
+                await _stockCards.DeleteBulkAsync(targets.Select(c => c.Id).ToList());
                 DataEvents.NotifyChanged(DataDomain.StockCards);
+                DataEvents.NotifyChanged(DataDomain.Movements);
                 await LoadAsync();
-                StatusText = LocalizationManager.L("bulk_delete_success", count);
+                StatusText = LocalizationManager.L("bulk_delete_success", targets.Count);
             }
             catch (Exception ex)
             {
@@ -273,14 +336,10 @@ public partial class StockCardsViewModel : ViewModelBase
         }
         else
         {
-            var cardToDelete = SelectedCard ?? SelectedCards.FirstOrDefault();
-            if (cardToDelete == null) return;
-            
+            var cardToDelete = targets[0];
             bool confirm = await _dialogService.ShowConfirmAsync(
-                LocalizationManager.L("confirm_delete_title"), 
-                LocalizationManager.L("confirm_delete", $"{cardToDelete.Code} - {cardToDelete.Name}")
-            );
-            
+                LocalizationManager.L("confirm_delete_title"),
+                LocalizationManager.L("confirm_parent_delete", cardToDelete.DisplayName));
             if (!confirm) return;
 
             try
@@ -290,8 +349,8 @@ public partial class StockCardsViewModel : ViewModelBase
                 await LoadAsync();
                 StatusText = LocalizationManager.L("bulk_delete_success", 1);
             }
-            catch (Exception ex) 
-            { 
+            catch (Exception ex)
+            {
                 AppLogger.LogError("Delete card error", ex);
                 await _dialogService.ShowMessageAsync(LocalizationManager.L("error"), $"{LocalizationManager.L("error")}: {ex.Message}");
             }

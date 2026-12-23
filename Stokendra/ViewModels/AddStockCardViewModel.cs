@@ -30,6 +30,8 @@ public partial class AddStockCardViewModel : ViewModelBase
     private bool _isSaving;
 
     public bool CanSave => !IsSaving;
+    public bool IsEditMode => _editingCard != null;
+    public bool CanChangeCardType => _editingCard == null;
 
     public bool IsChildCard => SelectedTypeIndex == 0;
     partial void OnSelectedTypeIndexChanged(int value) => OnPropertyChanged(nameof(IsChildCard));
@@ -94,7 +96,7 @@ public partial class AddStockCardViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync()
     {
-        if (IsSaving) return;
+        if (IsSaving || !EnsureCanEditForSession()) return;
         IsSaving = true;
         try
         {
@@ -128,17 +130,23 @@ public partial class AddStockCardViewModel : ViewModelBase
                 return;
             }
 
+            // Düzenleme modunda ilişkilerin bozulmaması için mevcut kart tipi kilitlidir (değiştirilemez)
+            string resolvedCardType = _editingCard != null
+                ? _editingCard.CardTypeEnum.ToDbString()
+                : (SelectedTypeIndex == 1 ? "Parent" : "Child");
+            bool isChild = resolvedCardType == "Child";
+
             Result = new StockCard
             {
                 Id = _editingCard?.Id ?? 0,
                 Name = Name.Trim(),
                 Code = cleanedCode,
                 Description = Description ?? "",
-                MinStock = Math.Max(0, MinStock ?? 0),
+                MinStock = isChild ? Math.Max(0, MinStock ?? 0) : 0,
                 Category = Category ?? "",
                 Unit = string.IsNullOrWhiteSpace(Unit) ? LocalizationManager.L("default_unit") : Unit.Trim(),
-                CardType = SelectedTypeIndex == 1 ? "Parent" : "Child",
-                ParentId = SelectedTypeIndex == 0 ? SelectedParent?.Id : null,
+                CardType = resolvedCardType,
+                ParentId = isChild ? SelectedParent?.Id : null,
                 CreatedAt = _editingCard?.CreatedAt ?? ""
             };
 

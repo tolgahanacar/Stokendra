@@ -182,6 +182,26 @@ public sealed class ServiceRecordRepository(IDbConnectionFactory connectionFacto
         }
     }
 
+    public List<ServiceRecord> GetPaged(int page, int pageSize, DateTime? start = null, DateTime? end = null, string? search = null)
+    {
+        using var conn = ConnectionFactory.CreateConnection();
+        var @params = new DynamicParameters();
+        string where = BuildWhereClause(start, end, search, @params);
+
+        var sql = $"""
+            SELECT Id, DeviceName, SerialNumber, Company, ServiceDate, Issue, Result 
+            FROM ServiceRecords 
+            {where} 
+            ORDER BY ServiceDate DESC, Id DESC 
+            LIMIT @Limit OFFSET @Offset
+            """;
+
+        @params.Add("Limit", pageSize);
+        @params.Add("Offset", Math.Max(0, (page - 1) * pageSize));
+
+        return conn.Query<ServiceRecord>(sql, @params).ToList();
+    }
+
     public async Task<List<ServiceRecord>> GetPagedAsync(int page, int pageSize, DateTime? start, DateTime? end, string? search, CancellationToken cancellationToken = default)
     {
         using var conn = ConnectionFactory.CreateConnection();

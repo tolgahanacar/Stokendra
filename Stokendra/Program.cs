@@ -70,8 +70,18 @@ class Program
         LocalizationManager.Initialize(settings.Language);
         string dbPath = !string.IsNullOrWhiteSpace(settings.DbPath) ? settings.DbPath : AppPaths.DefaultDatabasePath;
         var database  = new Database(dbPath);
+        var connectionFactory = new SqliteConnectionFactory(database.DatabasePath);
+        var configRepo = new ConfigRepository(connectionFactory);
 
-        services.AddSingleton<IDbConnectionFactory>(_ => new SqliteConnectionFactory(database.DatabasePath));
+        // Farklı bilgisayardan taşınmış veritabanında kayıtlı şirket/eşik bilgisi varsa ve yerel ayar boşsa geri yükle
+        if (string.IsNullOrWhiteSpace(settings.CompanyName))
+        {
+            string dbCompany = configRepo.GetConfig("CompanyName");
+            if (!string.IsNullOrWhiteSpace(dbCompany))
+                settings.CompanyName = dbCompany;
+        }
+
+        services.AddSingleton<IDbConnectionFactory>(connectionFactory);
         services.AddSingleton(database);
         services.AddSingleton(settings);
 
@@ -112,6 +122,7 @@ class Program
         services.AddTransient<BulkMovementViewModel>();
         services.AddTransient<AddMovementViewModel>();
         services.AddTransient<AddStockCardViewModel>();
+        services.AddTransient<DeleteStockCardViewModel>();
         services.AddTransient<AddServiceViewModel>();
         services.AddTransient<StockCardDetailViewModel>();
         services.AddTransient<PrintPreviewViewModel>();

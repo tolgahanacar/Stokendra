@@ -32,6 +32,9 @@ public interface IServiceRecordRepository
     /// <summary>Deletes multiple service records in bulk.</summary>
     Task DeleteBulkAsync(IEnumerable<int> ids, CancellationToken cancellationToken = default);
 
+    /// <summary>Gets paged service records synchronously matching the specified filters.</summary>
+    List<ServiceRecord> GetPaged(int page, int pageSize, DateTime? startDate = null, DateTime? endDate = null, string? searchTerm = null);
+
     /// <summary>Gets paged service records matching the specified filters.</summary>
     Task<List<ServiceRecord>> GetPagedAsync(int page, int pageSize, DateTime? startDate = null, DateTime? endDate = null, string? searchTerm = null, CancellationToken cancellationToken = default);
 

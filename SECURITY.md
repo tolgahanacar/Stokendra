@@ -20,7 +20,7 @@ Security updates and critical bug fixes are only provided for the latest release
 | Version | Supported |
 | :--- | :--- |
 | **v7.6.x (.NET 10 LTS)** | :white_check_mark: Yes |
-| < v7.6.1 | :x: No (Legacy) |
+| < v7.6.2 | :x: No (Legacy) |
 
 ---
 

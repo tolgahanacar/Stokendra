@@ -58,6 +58,12 @@ public interface IStockCardRepository
     /// <summary>Deletes multiple stock cards in bulk asynchronously.</summary>
     Task DeleteBulkAsync(IEnumerable<int> ids, CancellationToken cancellationToken = default);
 
+    /// <summary>Gets the number of child cards linked to the specified parent card.</summary>
+    Task<int> GetChildCountAsync(int parentId, CancellationToken cancellationToken = default);
+
+    /// <summary>Transfers all stock movements from the source child card(s) to the target child card and deletes the source card(s) atomically.</summary>
+    Task<int> TransferMovementsAndDeleteAsync(IEnumerable<int> sourceCardIds, int targetCardId, CancellationToken cancellationToken = default);
+
     /// <summary>Generates the next sequential stock code (e.g. "042").</summary>
     string GetNextCode();
 
@@ -72,6 +78,9 @@ public interface IStockCardRepository
 
     /// <summary>Adds multiple stock cards asynchronously in a single transaction.</summary>
     Task AddBulkAsync(IEnumerable<StockCard> stockCards, CancellationToken cancellationToken = default);
+
+    /// <summary>Gets a paged list of stock cards synchronously directly from the database.</summary>
+    List<StockCard> GetPaged(int page, int pageSize, string? searchTerm, string? cardType = null);
 
     /// <summary>Gets a paged list of stock cards with search and type filters directly from the database.</summary>
     Task<List<StockCard>> GetPagedAsync(int page, int pageSize, string? searchTerm, string? cardType = null, CancellationToken cancellationToken = default);

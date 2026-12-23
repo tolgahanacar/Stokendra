@@ -77,6 +77,18 @@ public interface IMovementRepository
     /// <summary>Gets a distinct list of recipients asynchronously.</summary>
     Task<List<string>> GetDeliveredPersonsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Gets paged stock movements synchronously matching the specified filters.</summary>
+    List<StockMovement> GetPaged(
+        int page, int pageSize,
+        int? stockCardId = null,
+        DateTime? startDate = null,
+        DateTime? endDate = null,
+        string? department = null,
+        string? movementType = null,
+        string? category = null,
+        string? searchTerm = null,
+        string? recipient = null);
+
     /// <summary>Gets paged stock movements matching the specified filters.</summary>
     Task<List<StockMovement>> GetPagedAsync(
         int page, int pageSize,

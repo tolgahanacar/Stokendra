@@ -369,6 +369,30 @@ public partial class StockMovementsViewModel : ViewModelBase
         }
     }
 
+    private async Task<List<StockMovement>> FetchAllMatchingMovementsAsync()
+    {
+        int? cardId = SelectedStockIndex > 0 && SelectedStockIndex - 1 < _allCards.Count ? _allCards[SelectedStockIndex - 1].Id : null;
+        string? type = SelectedTypeIndex switch { 1 => "Entry", 2 => "Exit", 3 => "Blank", _ => null };
+        DateTime safeStart = (StartDate ?? new DateTime(2024, 1, 1)).Date;
+        DateTime endVal = (EndDate ?? DateTime.Today).Date;
+        DateTime safeEnd = endVal >= DateTime.MaxValue.Date ? DateTime.MaxValue : endVal.AddDays(1);
+        string? search = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim();
+
+        var all = new List<StockMovement>();
+        const int batchSize = 5000;
+        int page = 1;
+        while (true)
+        {
+            var batch = await _movements.GetPagedAsync(page, batchSize, cardId, safeStart, safeEnd, null, type, null, search);
+            if (batch == null || batch.Count == 0) break;
+            all.AddRange(batch);
+            if (batch.Count < batchSize) break;
+            page++;
+        }
+
+        return all.Count > 0 ? all : Movements.ToList();
+    }
+
     [RelayCommand]
     public async Task ExportExcelAsync()
     {
@@ -381,18 +405,7 @@ public partial class StockMovementsViewModel : ViewModelBase
         try
         {
             StatusText = LocalizationManager.L("loading");
-            int? cardId = SelectedStockIndex > 0 && SelectedStockIndex - 1 < _allCards.Count ? _allCards[SelectedStockIndex - 1].Id : null;
-            string? type = SelectedTypeIndex switch { 1 => "Entry", 2 => "Exit", 3 => "Blank", _ => null };
-
-            DateTime safeStart = (StartDate ?? new DateTime(2024, 1, 1)).Date;
-            DateTime endVal = (EndDate ?? DateTime.Today).Date;
-            DateTime safeEnd = endVal >= DateTime.MaxValue.Date ? DateTime.MaxValue : endVal.AddDays(1);
-            string? search = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim();
-            var recordsToExport = await _movements.GetPagedAsync(1, 50000, cardId, safeStart, safeEnd, null, type, null, search);
-            if (recordsToExport.Count == 0)
-            {
-                recordsToExport = Movements.ToList();
-            }
+            var recordsToExport = await FetchAllMatchingMovementsAsync();
 
             if (recordsToExport.Count == 0)
             {
@@ -534,18 +547,7 @@ public partial class StockMovementsViewModel : ViewModelBase
     {
         try
         {
-            int? cardId = SelectedStockIndex > 0 && SelectedStockIndex - 1 < _allCards.Count ? _allCards[SelectedStockIndex - 1].Id : null;
-            string? type = SelectedTypeIndex switch { 1 => "Entry", 2 => "Exit", 3 => "Blank", _ => null };
-            string? search = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim();
-            DateTime safeStart = (StartDate ?? new DateTime(2024, 1, 1)).Date;
-            DateTime endVal = (EndDate ?? DateTime.Today).Date;
-            DateTime safeEnd = endVal >= DateTime.MaxValue.Date ? DateTime.MaxValue : endVal.AddDays(1);
-
-            var snapshot = await _movements.GetPagedAsync(1, 50000, cardId, safeStart, safeEnd, null, type, null, search);
-            if (snapshot.Count == 0)
-            {
-                snapshot = Movements.ToList();
-            }
+            var snapshot = await FetchAllMatchingMovementsAsync();
 
             if (snapshot.Count == 0)
             {

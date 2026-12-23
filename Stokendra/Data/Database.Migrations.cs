@@ -562,7 +562,7 @@ public sealed partial class Database
         try
         {
             var settings = AppSettings.Load();
-            string[] keys = { "CompanyName", "AutoBackupPath", "DbPath", "LastSettingsUpdated" };
+            string[] keys = { "CompanyName", "AutoBackupPath", "DbPath", "MasterSecurityCodeHash", "LastSettingsUpdated" };
             
             foreach (var key in keys)
             {
@@ -577,6 +577,7 @@ public sealed partial class Database
                         "CompanyName" => settings.CompanyName ?? "",
                         "AutoBackupPath" => settings.AutoBackupPath ?? "",
                         "DbPath" => settings.DbPath ?? "",
+                        "MasterSecurityCodeHash" => settings.MasterSecurityCodeHash,
                         "LastSettingsUpdated" => DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture),
                         _ => ""
                     };
@@ -587,6 +588,10 @@ public sealed partial class Database
                     insertCmd.ExecuteNonQuery();
                 }
             }
+
+            // Eski düz metin MasterSecurityCode kaydı varsa temizle
+            using var cleanupPlaintextCmd = CreateCommand(connection, transaction, "DELETE FROM AppConfig WHERE Key='MasterSecurityCode'");
+            cleanupPlaintextCmd.ExecuteNonQuery();
         }
         catch (Exception ex)
         {

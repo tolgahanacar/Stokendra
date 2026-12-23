@@ -44,7 +44,10 @@ public static class LocalizationManager
             ["exit_symbol"] = "[Ç]",
             ["card_type_parent"] = "Üst",
             ["file_in_use_error"] = "'{0}' dosyası başka bir program tarafından (örn. Microsoft Excel) kullanılıyor. Lütfen dosyayı kapatıp tekrar deneyin.",
-            ["card_type_child"] = "Alt"
+            ["card_type_child"] = "Alt",
+            ["parent_card_has_children"] = "Bu üst karta bağlı alt kartlar bulunmaktadır. Bağlı alt kartlar silinmeden veya başka bir üst karta taşınmadan bu üst kart silinemez.",
+            ["transfer_same_card_error"] = "Bir kart kendisine devredilemez.",
+            ["transfer_only_child_cards"] = "Devir işlemi yalnızca alt stok kartları arasında yapılabilir."
         },
         ["en"] = new Dictionary<string, string>
         {
@@ -80,7 +83,10 @@ public static class LocalizationManager
             ["entry_symbol"] = "[E]",
             ["exit_symbol"] = "[X]",
             ["card_type_parent"] = "Parent",
-            ["card_type_child"] = "Child"
+            ["card_type_child"] = "Child",
+            ["parent_card_has_children"] = "This parent card has linked child cards. It cannot be deleted until its linked child cards are deleted or moved to another parent card.",
+            ["transfer_same_card_error"] = "A card cannot be transferred to itself.",
+            ["transfer_only_child_cards"] = "Movement transfer can only be performed between child stock cards."
         }
     };
 

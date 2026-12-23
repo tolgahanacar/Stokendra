@@ -738,4 +738,102 @@ public class PerformanceAndUiImprovementsTests : IDisposable
         Assert.Single(vm.Items);
         Assert.Equal("TK-7235", vm.Items[0].Card.Code);
     }
+
+    [Fact]
+    public void Test_ReportsChart_FormatHorizontalTickLabel_PreservesFullStockCodesWithoutAngledClipping()
+    {
+        string labelFewBars = Stokendra.Views.ReportsView.FormatHorizontalTickLabel("CRG725/CE285A - Canon Muadil Toner", 3);
+        Assert.Contains("CRG725/CE285A", labelFewBars);
+
+        string labelManyBars = Stokendra.Views.ReportsView.FormatHorizontalTickLabel("CRG725/CE285A - Canon Muadil Toner", 10);
+        // Even with 10 bars side-by-side, wrapped lines keep both CRG725 and CE285A readable horizontally
+        Assert.Contains("CRG725", labelManyBars);
+        Assert.Contains("CE285A", labelManyBars);
+    }
+
+    [Fact]
+    public void Test_NotesView_SingleSelectDeselectAndCheckboxToggle_WorksCleanly()
+    {
+        Assert.True(Stokendra.Views.NotesView.ShouldDeselectSingleSelectedItem(1, isTargetSelected: true));
+        Assert.False(Stokendra.Views.NotesView.ShouldDeselectSingleSelectedItem(1, isTargetSelected: false));
+        Assert.False(Stokendra.Views.NotesView.ShouldDeselectSingleSelectedItem(3, isTargetSelected: true));
+
+        var note1 = new Note { Id = 1, Title = "Not 1" };
+        var note2 = new Note { Id = 2, Title = "Not 2" };
+        var listBox = new Avalonia.Controls.ListBox
+        {
+            ItemsSource = new[] { note1, note2 },
+            SelectionMode = Avalonia.Controls.SelectionMode.Multiple
+        };
+        var item1 = new Avalonia.Controls.ListBoxItem { DataContext = note1 };
+
+        // Toggle ON via checkbox
+        Stokendra.Views.NotesView.ToggleItemSelection(listBox, item1);
+        Assert.Contains(note1, listBox.SelectedItems!.Cast<object>());
+
+        // Toggle OFF via checkbox when single item selected -> releases selection!
+        Stokendra.Views.NotesView.ToggleItemSelection(listBox, item1);
+        Assert.Empty(listBox.SelectedItems!);
+    }
+
+    [Fact]
+    public void Test_LocalizationFiles_ContainNoBrokenKeycapGlyphs()
+    {
+        string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        string trPath = Path.Combine(baseDir, "Resources", "lang_tr.json");
+        string enPath = Path.Combine(baseDir, "Resources", "lang_en.json");
+        if (!File.Exists(trPath))
+        {
+            trPath = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Stokendra", "Resources", "lang_tr.json"));
+            enPath = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Stokendra", "Resources", "lang_en.json"));
+        }
+
+        string trRaw = File.ReadAllText(trPath);
+        string enRaw = File.ReadAllText(enPath);
+
+        // U+20E3 (Combining Enclosing Keycap) causes 4-square tofu boxes next to digits in Inter font
+        Assert.False(trRaw.Contains('\u20E3'), "lang_tr.json must not contain U+20E3 keycap combining character.");
+        Assert.False(enRaw.Contains('\u20E3'), "lang_en.json must not contain U+20E3 keycap combining character.");
+    }
+
+    [Fact]
+    public async Task Test_ModalViewModels_EnforceSessionEditGuard_ForNonAdminUsers()
+    {
+        var settings = new AppSettings { Language = "tr", DbPath = _dbPath };
+        using var app = new AppServices(settings, _database);
+        app.BeginSession("okuyucu", "user");
+
+        var cardsMock = Substitute.For<IStockCardRepository>();
+        var deptMock = Substitute.For<IDepartmentRepository>();
+        var movMock = Substitute.For<IMovementRepository>();
+        cardsMock.GetChildCardsAsync().Returns(Task.FromResult(new List<StockCard>
+        {
+            new() { Id = 1, Code = "001", Name = "Kart 1", CardType = "Child", CurrentStock = 10 },
+            new() { Id = 2, Code = "002", Name = "Kart 2", CardType = "Child", CurrentStock = 5 }
+        }));
+        deptMock.GetAllAsync().Returns(Task.FromResult(new List<string> { "IT" }));
+
+        var addCardVm = new AddStockCardViewModel(cardsMock) { Code = "K99", Name = "Yetkisiz Kart" };
+        await addCardVm.SaveCommand.ExecuteAsync(null);
+        Assert.Null(addCardVm.Result);
+
+        var addMovVm = new AddMovementViewModel(cardsMock, deptMock);
+        await Task.Delay(30);
+        addMovVm.Quantity = 1;
+        await addMovVm.SaveCommand.ExecuteAsync(null);
+        Assert.Null(addMovVm.Result);
+
+        var addSvcVm = new AddServiceViewModel { DeviceName = "Yetkisiz Cihaz" };
+        addSvcVm.SaveCommand.Execute(null);
+        Assert.Null(addSvcVm.Result);
+
+        var delCardVm = new DeleteStockCardViewModel(
+            new[] { new StockCard { Id = 1, Code = "001", Name = "Kart 1", CardType = "Child" } },
+            cardsMock,
+            movMock);
+        await delCardVm.ConfirmCommand.ExecuteAsync(null);
+        Assert.False(delCardVm.Completed);
+        await cardsMock.DidNotReceiveWithAnyArgs().DeleteAsync(default);
+        await cardsMock.DidNotReceiveWithAnyArgs().TransferMovementsAndDeleteAsync(default!, default);
+    }
 }

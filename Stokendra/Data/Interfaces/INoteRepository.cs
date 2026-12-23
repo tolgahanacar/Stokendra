@@ -13,6 +13,9 @@ public interface INoteRepository
     /// <summary>Gets all notes asynchronously.</summary>
     Task<List<Note>> GetAllAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Gets a single page of notes synchronously ordered by CreatedAt DESC, Id DESC.</summary>
+    List<Note> GetPaged(int page, int pageSize);
+
     /// <summary>Gets a single page of notes ordered by CreatedAt DESC, Id DESC.</summary>
     Task<List<Note>> GetPagedAsync(int page, int pageSize, CancellationToken cancellationToken = default);
 

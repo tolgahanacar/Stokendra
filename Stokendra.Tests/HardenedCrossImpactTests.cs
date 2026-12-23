@@ -526,4 +526,116 @@ public class HardenedCrossImpactTests : IDisposable
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _departmentRepo.AddAsync("BİLGİ İŞLEM"));
         Assert.Equal(LocalizationManager.L("dept_exists"), ex.Message);
     }
+
+    [Fact]
+    public async Task Test_CrossImpact_ChildCardTransferAndDelete_ReassignsAllMovements_UpdatesBalances_And_PreservesOtherCards()
+    {
+        var oldToner = new StockCard { Code = "CRG725", Name = "Canon CRG-725 Eski", CardType = "Child", Unit = "Adet" };
+        var newToner = new StockCard { Code = "CE285A", Name = "HP CE285A / CRG725 Ortak", CardType = "Child", Unit = "Adet" };
+        var bystander = new StockCard { Code = "TK-1170", Name = "Kyocera Toner", CardType = "Child", Unit = "Adet" };
+
+        await _stockCardRepo.AddAsync(oldToner);
+        await _stockCardRepo.AddAsync(newToner);
+        await _stockCardRepo.AddAsync(bystander);
+
+        // CRG725 hareketleri: +30 giriş, -12 çıkış (net +18)
+        await _movementRepo.AddAsync(new StockMovement { StockCardId = oldToner.Id, Type = "Entry", Quantity = 30, Department = "Depo", Recipient = "Merkez" });
+        await _movementRepo.AddAsync(new StockMovement { StockCardId = oldToner.Id, Type = "Exit", Quantity = 12, Department = "Sicil", Recipient = "Ahmet" });
+
+        // CE285A mevcut hareketleri: +10 giriş, -3 çıkış (net +7)
+        await _movementRepo.AddAsync(new StockMovement { StockCardId = newToner.Id, Type = "Entry", Quantity = 10, Department = "Depo", Recipient = "Merkez" });
+        await _movementRepo.AddAsync(new StockMovement { StockCardId = newToner.Id, Type = "Exit", Quantity = 3, Department = "Muhasebe", Recipient = "Ayşe" });
+
+        // Diğer ilgisiz kart: +50
+        await _movementRepo.AddAsync(new StockMovement { StockCardId = bystander.Id, Type = "Entry", Quantity = 50, Department = "Depo" });
+
+        // EYLEM: CRG725'i CE285A'ya devrederek sil
+        int movedCount = await _stockCardRepo.TransferMovementsAndDeleteAsync(new[] { oldToner.Id }, newToner.Id);
+        Assert.Equal(2, movedCount);
+
+        // 1) Eski kart silinmiş olmalı
+        Assert.Null(await _stockCardRepo.GetByIdAsync(oldToner.Id));
+
+        // 2) Hedef kartın yeni bakiyesi tam olarak (7 + 18) = 25 olmalı (toplam giriş 40, toplam çıkış 15)
+        var updatedTarget = await _stockCardRepo.GetByIdAsync(newToner.Id);
+        Assert.NotNull(updatedTarget);
+        Assert.Equal(40, updatedTarget!.TotalEntry);
+        Assert.Equal(15, updatedTarget.TotalExit);
+        Assert.Equal(25, updatedTarget.CurrentStock);
+
+        // 3) Stok hareketlerinde artık tüm devredilen kayıtlar CE285A kodu ve adıyla görünmeli
+        var targetMovements = await _movementRepo.GetPagedAsync(1, 50, stockCardId: newToner.Id);
+        Assert.Equal(4, targetMovements.Count);
+        Assert.All(targetMovements, m =>
+        {
+            Assert.Equal(newToner.Id, m.StockCardId);
+            Assert.Equal("CE285A", m.StockCardCode);
+            Assert.Equal("HP CE285A / CRG725 Ortak", m.StockCardName);
+        });
+        Assert.Contains(targetMovements, m => m.Recipient == "Ahmet" && m.Department == "Sicil" && m.Quantity == 12);
+
+        // 4) İlgisiz kart kesinlikle etkilenmemiş olmalı
+        var checkBystander = await _stockCardRepo.GetByIdAsync(bystander.Id);
+        Assert.Equal(50, checkBystander!.CurrentStock);
+    }
+
+    [Fact]
+    public async Task Test_CrossImpact_ParentCardRename_ReflectsOnChildCards_And_EditModeLocksCardType()
+    {
+        var parent = new StockCard { Code = "GRP-TONER", Name = "Eski Toner Grubu", CardType = "Parent" };
+        await _stockCardRepo.AddAsync(parent);
+
+        var child = new StockCard { Code = "ALT-01", Name = "Alt Toner", CardType = "Child", ParentId = parent.Id };
+        await _stockCardRepo.AddAsync(child);
+
+        // Üst kart ismini güncelle
+        parent.Name = "Yeni Lazer Toner Grubu";
+        await _stockCardRepo.UpdateAsync(parent);
+
+        var loadedChild = await _stockCardRepo.GetByIdAsync(child.Id);
+        Assert.NotNull(loadedChild);
+        Assert.Equal("Yeni Lazer Toner Grubu", loadedChild!.ParentName);
+
+        var paged = await _stockCardRepo.GetPagedAsync(1, 20, "ALT-01");
+        Assert.Single(paged);
+        Assert.Equal("Yeni Lazer Toner Grubu", paged[0].ParentName);
+
+        // Düzenleme modunda AddStockCardViewModel kart tipini kilitlemeli ve değiştirmemeli
+        var editVm = new ViewModels.AddStockCardViewModel(_stockCardRepo, loadedChild);
+        await Task.Delay(50);
+        Assert.True(editVm.IsEditMode);
+        Assert.False(editVm.CanChangeCardType);
+
+        // Bellekte SelectedTypeIndex zorla Parent (1) yapılsa bile Save sonrası Child kalmalı
+        editVm.SelectedTypeIndex = 1;
+        editVm.Name = "Alt Toner Güncel";
+        await editVm.SaveCommand.ExecuteAsync(null);
+
+        Assert.NotNull(editVm.Result);
+        Assert.Equal("Child", editVm.Result!.CardType);
+        Assert.Equal(parent.Id, editVm.Result.ParentId);
+    }
+
+    [Fact]
+    public async Task Test_StockCardsViewModel_DeleteParentWithChildren_ShowsImmediateBlockedWarning()
+    {
+        var parent = new StockCard { Code = "UST-01", Name = "Yazıcı Sarf", CardType = "Parent" };
+        await _stockCardRepo.AddAsync(parent);
+        await _stockCardRepo.AddAsync(new StockCard { Code = "ALT-10", Name = "Toner 1", CardType = "Child", ParentId = parent.Id });
+        await _stockCardRepo.AddAsync(new StockCard { Code = "ALT-11", Name = "Toner 2", CardType = "Child", ParentId = parent.Id });
+
+        var dialogMock = Substitute.For<IDialogService>();
+        var vm = new ViewModels.StockCardsViewModel(_stockCardRepo, _movementRepo, _departmentRepo, dialogMock);
+        await vm.LoadAsync();
+
+        vm.SelectedCard = vm.Cards.First(c => c.Id == parent.Id);
+        await vm.DeleteCardAsync();
+
+        // Silme onayı sormadan doğrudan bağlı alt kart uyarısı göstermeli ve üst kartı silmemeli
+        await dialogMock.Received(1).ShowMessageAsync(
+            LocalizationManager.L("warning"),
+            Arg.Is<string>(msg => msg.Contains("2")));
+        await dialogMock.DidNotReceiveWithAnyArgs().ShowConfirmAsync(default!, default!);
+        Assert.NotNull(await _stockCardRepo.GetByIdAsync(parent.Id));
+    }
 }

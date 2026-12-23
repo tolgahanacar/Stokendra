@@ -138,7 +138,7 @@ public partial class AddMovementViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync()
     {
-        if (IsSaving) return;
+        if (IsSaving || !EnsureCanEditForSession()) return;
         IsSaving = true;
         try
         {

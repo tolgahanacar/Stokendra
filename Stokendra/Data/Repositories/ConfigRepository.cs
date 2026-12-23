@@ -39,6 +39,13 @@ public sealed class ConfigRepository(IDbConnectionFactory connectionFactory)
             const string sql = "INSERT INTO AppConfig (Key, Value) VALUES (@Key, @Value) ON CONFLICT(Key) DO UPDATE SET Value=@Value";
             var payload = list.Select(kv => new { kv.Key, Value = kv.Value ?? "" });
             await conn.ExecuteAsync(new CommandDefinition(sql, payload, transaction: trans, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            if (list.Any(kv => string.Equals(kv.Key, "MasterSecurityCodeHash", System.StringComparison.OrdinalIgnoreCase)))
+            {
+                await conn.ExecuteAsync(new CommandDefinition(
+                    "DELETE FROM AppConfig WHERE Key = 'MasterSecurityCode'",
+                    transaction: trans,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+            }
             await trans.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Stokendra.Infrastructure;
 
 namespace Stokendra;
 
@@ -24,9 +26,50 @@ public class AppSettings
 
     /// <summary>Düşük stok uyarı eşiği.</summary>
     public int LowStockThreshold { get; set; } = 3;
-    
-    /// <summary>Yönetici güvenlik kodu.</summary>
-    public string MasterSecurityCode { get; set; } = "1951"; // Varsayılan kod
+
+    /// <summary>
+    /// Yönetici kurtarma kodunun 600.000 iterasyonlu PBKDF2-SHA512 karması.
+    /// Varsayılan kurtarma kodu ("1951") yalnızca şifreli (hash) olarak saklanır.
+    /// </summary>
+    public string MasterSecurityCodeHash { get; set; } = SecurityCodeHasher.GetDefaultHash();
+
+    /// <summary>
+    /// Eski <c>ayarlar.json</c> dosyalarındaki düz metin <c>MasterSecurityCode</c> değerini okuma anında otomatik PBKDF2 karmasına yükseltir.
+    /// Getter her zaman <c>null</c> döndüğü ve <see cref="JsonIgnoreCondition.WhenWritingNull"/> uygulandığı için
+    /// diske yazılırken düz metin alan JSON çıktısına kesinlikle dahil edilmez.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MasterSecurityCode
+    {
+        get => null;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                MasterSecurityCodeHash = "";
+            }
+            else if (SecurityCodeHasher.IsHashed(value))
+            {
+                MasterSecurityCodeHash = value.Trim();
+            }
+            else
+            {
+                MasterSecurityCodeHash = SecurityCodeHasher.Hash(value.Trim());
+            }
+        }
+    }
+
+    /// <summary>Yeni bir kurtarma kodunu PBKDF2-SHA512 ile şifreleyerek kaydeder.</summary>
+    public void SetMasterSecurityCode(string newCode)
+    {
+        MasterSecurityCodeHash = SecurityCodeHasher.Hash(newCode);
+    }
+
+    /// <summary>Girilen kurtarma kodunu kayıtlı PBKDF2 karmasına karşı doğrular.</summary>
+    public bool VerifyMasterSecurityCode(string? candidate)
+    {
+        return SecurityCodeHasher.Verify(candidate, MasterSecurityCodeHash);
+    }
 
     /// <summary>Son başarılı yedekleme tarihi.</summary>
     public DateTime? LastBackupDate { get; set; }
@@ -47,6 +90,7 @@ public class AppSettings
 
     /// <summary>
     /// Ayarları disk'ten yükler. Dosya yoksa veya bozuksa varsayılan ayarları döner.
+    /// Eski düz metin kurtarma kodu tespit edilirse otomatik olarak PBKDF2 karmasına dönüştürüp diski temizler.
     /// </summary>
     public static AppSettings Load()
     {
@@ -55,6 +99,9 @@ public class AppSettings
             try
             {
                 var json = File.ReadAllText(AppPaths.SettingsFilePath);
+                bool hadLegacyPlaintextField = json.Contains("\"MasterSecurityCode\"", StringComparison.Ordinal)
+                    && !json.Contains("\"MasterSecurityCodeHash\"", StringComparison.Ordinal);
+
                 var settings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
                 try
                 {
@@ -67,12 +114,28 @@ public class AppSettings
                     AppLogger.LogError("AppSettings.Load DbPath normalize warning: " + pathEx);
                     settings.DbPath = "";
                 }
-                settings.MasterSecurityCode ??= "1951";
+
+                if (string.IsNullOrWhiteSpace(settings.MasterSecurityCodeHash))
+                {
+                    settings.MasterSecurityCodeHash = SecurityCodeHasher.GetDefaultHash();
+                }
+                else if (!SecurityCodeHasher.IsHashed(settings.MasterSecurityCodeHash))
+                {
+                    settings.MasterSecurityCodeHash = SecurityCodeHasher.Hash(settings.MasterSecurityCodeHash);
+                    hadLegacyPlaintextField = true;
+                }
+
                 settings.CompanyName ??= "";
                 settings.AutoBackupPath ??= "";
                 settings.Language = Array.Exists(LocalizationManager.SupportedLanguages, x => x == settings.Language)
                     ? settings.Language
                     : "tr";
+
+                if (hadLegacyPlaintextField)
+                {
+                    settings.Save();
+                }
+
                 return settings;
             }
             catch (Exception ex)
@@ -94,28 +157,13 @@ public class AppSettings
             if (!string.IsNullOrWhiteSpace(DbPath))
                 DbPath = AppPaths.NormalizeDatabasePath(DbPath);
 
+            EnsureValidSecurityHashBeforeSave();
+
             var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
             string tempFile = $"{AppPaths.SettingsFilePath}.{Guid.NewGuid():N}.tmp";
             File.WriteAllText(tempFile, json);
 
-            if (File.Exists(AppPaths.SettingsFilePath))
-            {
-                try
-                {
-                    File.Replace(tempFile, AppPaths.SettingsFilePath, null);
-                }
-                catch
-                {
-                    // Fallback for non-NTFS drives (FAT32, exFAT, network shares)
-                    File.Copy(tempFile, AppPaths.SettingsFilePath, true);
-                    try { File.Delete(tempFile); } catch { }
-                }
-            }
-            else
-            {
-                File.Move(tempFile, AppPaths.SettingsFilePath);
-            }
-
+            ReplaceFileAtomically(tempFile, AppPaths.SettingsFilePath);
             return true;
         }
         catch (Exception ex)
@@ -136,34 +184,52 @@ public class AppSettings
             if (!string.IsNullOrWhiteSpace(DbPath))
                 DbPath = AppPaths.NormalizeDatabasePath(DbPath);
 
+            EnsureValidSecurityHashBeforeSave();
+
             var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
             string tempFile = $"{AppPaths.SettingsFilePath}.{Guid.NewGuid():N}.tmp";
             await File.WriteAllTextAsync(tempFile, json);
 
-            if (File.Exists(AppPaths.SettingsFilePath))
-            {
-                try
-                {
-                    File.Replace(tempFile, AppPaths.SettingsFilePath, null);
-                }
-                catch
-                {
-                    // Fallback for non-NTFS drives (FAT32, exFAT, network shares)
-                    File.Copy(tempFile, AppPaths.SettingsFilePath, true);
-                    try { File.Delete(tempFile); } catch { }
-                }
-            }
-            else
-            {
-                File.Move(tempFile, AppPaths.SettingsFilePath);
-            }
-
+            ReplaceFileAtomically(tempFile, AppPaths.SettingsFilePath);
             return true;
         }
         catch (Exception ex)
         {
             AppLogger.LogError("AppSettings.SaveAsync error: " + ex);
             return false;
+        }
+    }
+
+    private void EnsureValidSecurityHashBeforeSave()
+    {
+        if (string.IsNullOrWhiteSpace(MasterSecurityCodeHash))
+        {
+            MasterSecurityCodeHash = SecurityCodeHasher.GetDefaultHash();
+        }
+        else if (!SecurityCodeHasher.IsHashed(MasterSecurityCodeHash))
+        {
+            MasterSecurityCodeHash = SecurityCodeHasher.Hash(MasterSecurityCodeHash);
+        }
+    }
+
+    private static void ReplaceFileAtomically(string tempFile, string targetFile)
+    {
+        if (File.Exists(targetFile))
+        {
+            try
+            {
+                File.Replace(tempFile, targetFile, null);
+            }
+            catch
+            {
+                // Fallback for non-NTFS drives (FAT32, exFAT, network shares)
+                File.Copy(tempFile, targetFile, true);
+                try { File.Delete(tempFile); } catch { }
+            }
+        }
+        else
+        {
+            File.Move(tempFile, targetFile);
         }
     }
 }

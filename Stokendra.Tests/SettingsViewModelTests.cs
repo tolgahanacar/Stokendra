@@ -103,19 +103,31 @@ public class SettingsViewModelTests : IDisposable
         // Assert
         Assert.Equal(LocalizationManager.L("settings_saved"), vm.StatusMessage);
         Assert.True(vm.IsSuccess);
+        Assert.Equal("", vm.MasterSecurityCode); // Cleared from input box after hashing
         
-        // Verify values saved to AppServices Settings
+        // Verify values saved to AppServices Settings (hashed, never plaintext!)
         var settings = AppServices.Current.Settings;
         Assert.Equal("Updated Company Ltd", settings.CompanyName);
         Assert.Equal("C:\\NewBackup", settings.AutoBackupPath);
         Assert.Equal(8, settings.LowStockThreshold);
-        Assert.Equal("8888", settings.MasterSecurityCode);
+        Assert.Null(settings.MasterSecurityCode);
+        Assert.StartsWith("v4:", settings.MasterSecurityCodeHash);
+        Assert.True(settings.VerifyMasterSecurityCode("8888"));
+        Assert.False(settings.VerifyMasterSecurityCode("1234"));
 
-        // Verify values pushed to Database Config Repo
-        _configMock.Received(1).SetConfig("CompanyName", "Updated Company Ltd");
-        _configMock.Received(1).SetConfig("AutoBackupPath", "C:\\NewBackup");
-        _configMock.Received(1).SetConfig("LowStockThreshold", "8");
-        _configMock.Received(1).SetConfig("MasterSecurityCode", "8888");
+        // Verify raw JSON on disk does NOT contain plaintext security code
+        string savedJson = File.ReadAllText(AppPaths.SettingsFilePath);
+        Assert.DoesNotContain("\"8888\"", savedJson);
+        Assert.DoesNotContain("\"MasterSecurityCode\"", savedJson);
+        Assert.Contains("\"MasterSecurityCodeHash\"", savedJson);
+
+        // Verify values pushed atomically to Database Config Repo
+        await _configMock.Received(1).SetConfigsAsync(
+            Arg.Is<System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>>(entries =>
+                System.Linq.Enumerable.Any(entries, kv => kv.Key == "CompanyName" && kv.Value == "Updated Company Ltd") &&
+                System.Linq.Enumerable.Any(entries, kv => kv.Key == "LowStockThreshold" && kv.Value == "8") &&
+                System.Linq.Enumerable.Any(entries, kv => kv.Key == "MasterSecurityCodeHash" && kv.Value.StartsWith("v4:"))),
+            Arg.Any<System.Threading.CancellationToken>());
         _configMock.Received(1).WriteAuditLog("Update", "AppConfig", 0, Arg.Any<string>());
     }
 
@@ -165,8 +177,8 @@ public class SettingsViewModelTests : IDisposable
         var vm = CreateViewModel();
         vm.CompanyName = "Error Corp";
 
-        // Throws DB exception during SetConfig
-        _configMock.When(x => x.SetConfig(Arg.Any<string>(), Arg.Any<string>()))
+        // Throws DB exception during SetConfigsAsync
+        _configMock.When(x => x.SetConfigsAsync(Arg.Any<System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>>(), Arg.Any<System.Threading.CancellationToken>()))
             .Do(x => throw new Exception("Simulated SQLite write failure"));
 
         // Act
@@ -176,6 +188,49 @@ public class SettingsViewModelTests : IDisposable
         // Should catch the write error, log it, and complete without throwing
         Assert.Equal(LocalizationManager.L("settings_saved"), vm.StatusMessage);
         Assert.True(vm.IsSuccess);
+    }
+
+    [Fact]
+    public void Test_DefaultRecoveryCode_1951_IsHashedAndNeverStoredInPlaintext()
+    {
+        var fresh = new AppSettings();
+        Assert.Null(fresh.MasterSecurityCode);
+        Assert.StartsWith("v4:", fresh.MasterSecurityCodeHash);
+        Assert.DoesNotContain("1951", fresh.MasterSecurityCodeHash);
+        Assert.True(fresh.VerifyMasterSecurityCode("1951"));
+        Assert.False(fresh.VerifyMasterSecurityCode("0000"));
+
+        Assert.True(fresh.Save());
+        string diskJson = File.ReadAllText(AppPaths.SettingsFilePath);
+        Assert.DoesNotContain("1951", diskJson);
+        Assert.DoesNotContain("\"MasterSecurityCode\"", diskJson);
+        Assert.Contains("\"MasterSecurityCodeHash\"", diskJson);
+
+        // Legacy plaintext migration on Load()
+        File.WriteAllText(AppPaths.SettingsFilePath, "{ \"Language\": \"tr\", \"MasterSecurityCode\": \"1951\" }");
+        var upgraded = AppSettings.Load();
+        Assert.True(upgraded.VerifyMasterSecurityCode("1951"));
+        string upgradedDiskJson = File.ReadAllText(AppPaths.SettingsFilePath);
+        Assert.DoesNotContain("\"1951\"", upgradedDiskJson);
+        Assert.DoesNotContain("\"MasterSecurityCode\"", upgradedDiskJson);
+        Assert.Contains("\"MasterSecurityCodeHash\"", upgradedDiskJson);
+    }
+
+    [Fact]
+    public async Task Test_ResetDbPath_ClearsCustomPathAndTriggersRestartFlow()
+    {
+        var vm = CreateViewModel();
+        Assert.NotEmpty(vm.DbPath);
+
+        vm.ResetDbPathCommand.Execute(null);
+        Assert.Equal("", vm.DbPath);
+
+        _dialogServiceMock.When(x => x.ShowMessageAsync(Arg.Any<string>(), Arg.Any<string>()))
+            .Do(x => throw new DialogShownException(x.ArgAt<string>(0), x.ArgAt<string>(1)));
+
+        var ex = await Assert.ThrowsAsync<DialogShownException>(() => vm.SaveSettingsAsync());
+        Assert.Equal(LocalizationManager.L("db_path_changed_restart"), ex.Message);
+        Assert.Equal("", AppServices.Current.Settings.DbPath);
     }
 
     [Fact]

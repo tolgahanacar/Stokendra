@@ -1,5 +1,8 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Stokendra.Models;
 using Stokendra.ViewModels;
 using System.Linq;
@@ -8,6 +11,8 @@ namespace Stokendra.Views;
 
 public partial class NotesView : UserControl
 {
+    private readonly ListBox? _listBox;
+
     public NotesView()
     {
         InitializeComponent();
@@ -21,16 +26,18 @@ public partial class NotesView : UserControl
             }
         };
 
-        var listBox = this.FindControl<ListBox>("NotesGrid");
-        if (listBox != null)
+        _listBox = this.FindControl<ListBox>("NotesGrid");
+        if (_listBox != null)
         {
-            listBox.SelectionChanged += (s, e) =>
+            _listBox.AddHandler(InputElement.PointerPressedEvent, NotesGrid_PointerPressed, RoutingStrategies.Tunnel);
+
+            _listBox.SelectionChanged += (s, e) =>
             {
                 if (DataContext is NotesViewModel vm)
                 {
-                    if (listBox.SelectedItems != null)
+                    if (_listBox.SelectedItems != null)
                     {
-                        vm.SelectedNotes.ReplaceAll(listBox.SelectedItems.OfType<Note>());
+                        vm.SelectedNotes.ReplaceAll(_listBox.SelectedItems.OfType<Note>());
                     }
                     else
                     {
@@ -59,16 +66,93 @@ public partial class NotesView : UserControl
                 }
             };
 
-            listBox.DoubleTapped += (s, e) =>
+            _listBox.DoubleTapped += (s, e) =>
             {
                 if (DataContext is NotesViewModel vm && vm.CanEdit)
                 {
-                    if (vm.EditNoteCommand.CanExecute(listBox.SelectedItems))
+                    if (vm.EditNoteCommand.CanExecute(_listBox.SelectedItems))
                     {
-                        vm.EditNoteCommand.Execute(listBox.SelectedItems);
+                        vm.EditNoteCommand.Execute(_listBox.SelectedItems);
                     }
                 }
             };
+        }
+    }
+
+    private void NoteCheckBox_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_listBox == null || sender is not Control control) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+
+        var listBoxItem = control.FindAncestorOfType<ListBoxItem>();
+        if (listBoxItem != null)
+        {
+            ToggleItemSelection(_listBox, listBoxItem);
+            e.Handled = true;
+        }
+    }
+
+    private void NotesGrid_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_listBox == null) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+
+        var sourceVisual = e.Source as Avalonia.Visual;
+        if (sourceVisual?.FindAncestorOfType<ScrollBar>() != null)
+            return;
+
+        // Tik (CheckBox) alanı kendi handler'ında toggle işlemi yapar
+        if (sourceVisual is Control ctrl
+            && ctrl.FindAncestorOfType<Border>(includeSelf: true) is { Tag: "NoteCheckBox" })
+        {
+            return;
+        }
+
+        var listBoxItem = (sourceVisual as ListBoxItem) ?? sourceVisual?.FindAncestorOfType<ListBoxItem>();
+
+        // Çift tıklamanın 2. vuruşunda öğenin seçili kalmasını garanti et (düzenleme modunu açabilmek için)
+        if (e.ClickCount >= 2 && listBoxItem != null)
+        {
+            if (!listBoxItem.IsSelected)
+                listBoxItem.IsSelected = true;
+            return;
+        }
+
+        var modifiers = e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Meta);
+        if (modifiers != KeyModifiers.None || e.ClickCount != 1)
+            return;
+
+        if (listBoxItem == null)
+        {
+            // Kartların dışındaki boş alana tıklanırsa seçimi temizle
+            _listBox.SelectedItems?.Clear();
+            return;
+        }
+
+        // Yalnızca 1 not seçiliyken aynı nota tekrar tıklanırsa seçimi bırak
+        if (ShouldDeselectSingleSelectedItem(_listBox.SelectedItems?.Count ?? 0, listBoxItem.IsSelected))
+        {
+            listBoxItem.IsSelected = false;
+            _listBox.SelectedItems?.Clear();
+            e.Handled = true;
+        }
+    }
+
+    public static bool ShouldDeselectSingleSelectedItem(int selectedCount, bool isTargetSelected)
+        => selectedCount == 1 && isTargetSelected;
+
+    public static void ToggleItemSelection(ListBox listBox, ListBoxItem item)
+    {
+        if (item.DataContext != null && listBox.SelectedItems != null)
+        {
+            if (listBox.SelectedItems.Contains(item.DataContext))
+                listBox.SelectedItems.Remove(item.DataContext);
+            else
+                listBox.SelectedItems.Add(item.DataContext);
+        }
+        else
+        {
+            item.IsSelected = !item.IsSelected;
         }
     }
 }

@@ -201,7 +201,7 @@ public class BackupService : IBackupService
             filePath,
             "StokKartlari",
             headers,
-            StreamPaged((page, size) => _stockCardRepository.GetPagedAsync(page, size, null, null).GetAwaiter().GetResult()),
+            StreamPaged((page, size) => _stockCardRepository.GetPaged(page, size, null, null)),
             k => new object?[] { k.Code, k.Name, k.Category, k.Unit, k.MinStock, k.Description, k.CreatedAt, k.UpdatedAt }
         ));
     }
@@ -214,7 +214,7 @@ public class BackupService : IBackupService
             filePath,
             "StokHareketleri",
             headers,
-            StreamPaged((page, size) => _movementRepository.GetPagedAsync(page, size).GetAwaiter().GetResult()),
+            StreamPaged((page, size) => _movementRepository.GetPaged(page, size)),
             h => new object?[] {
                 h.StockCardCode,
                 h.StockCardName,
@@ -241,7 +241,7 @@ public class BackupService : IBackupService
             filePath,
             "ServisKayitlari",
             headers,
-            StreamPaged((page, size) => _serviceRecordRepository.GetPagedAsync(page, size, null, null, null).GetAwaiter().GetResult()),
+            StreamPaged((page, size) => _serviceRecordRepository.GetPaged(page, size, null, null, null)),
             s => new object?[] {
                 s.ServiceDate.ToString("dd.MM.yyyy"),
                 s.DeviceName,
@@ -262,7 +262,7 @@ public class BackupService : IBackupService
             filePath,
             "Notlar",
             headers,
-            StreamPaged((page, size) => _noteRepository.GetPagedAsync(page, size).GetAwaiter().GetResult()),
+            StreamPaged((page, size) => _noteRepository.GetPaged(page, size)),
             n => new object?[] {
                 n.Id,
                 n.CreatedAt.ToString("dd.MM.yyyy HH:mm"),

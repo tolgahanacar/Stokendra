@@ -47,9 +47,18 @@
 
                             <StackPanel Spacing="6">
                                 <TextBlock Text="{infra:L db_path_label}" FontSize="12" Foreground="#8A9BBF" FontWeight="SemiBold"/>
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBox Text="{Binding DbPath}" IsReadOnly="True" Foreground="#5A6987" FontSize="11"/>
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBox Text="{Binding DbPath}" Watermark="{infra:L reset_db_path_default}" IsReadOnly="True" Foreground="#5A6987" FontSize="11"/>
                                     <Button Grid.Column="1" Content="..." Command="{Binding SelectDbFileCommand}" IsEnabled="{Binding CanEdit}" Margin="4,0,0,0"/>
+                                    <Button Grid.Column="2"
+                                            Content="{infra:L reset_db_path_default}"
+                                            ToolTip.Tip="{infra:L reset_db_path_tooltip}"
+                                            Classes="Secondary"
+                                            Padding="10,6"
+                                            FontSize="11"
+                                            Command="{Binding ResetDbPathCommand}"
+                                            IsEnabled="{Binding CanEdit}"
+                                            Margin="4,0,0,0"/>
                                 </Grid>
                             </StackPanel>
 
@@ -148,7 +157,7 @@
                                 <TextBox Text="{Binding MasterSecurityCode}"
                                          PasswordChar="●"
                                          MaxLength="32"
-                                         Watermark="{infra:L security_code_watermark}"
+                                         Watermark="{infra:L security_code_keep_watermark}"
                                          IsEnabled="{Binding CanEdit}"/>
                             </StackPanel>
 

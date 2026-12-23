@@ -112,40 +112,38 @@ public partial class LoginViewModel : ViewModelBase
             return;
         }
 
-        // Master code kontrolü (zamanlama saldırılarına karşı sabit zamanlı karşılaştırma)
-        string configuredMaster = (AppServices.Current.Settings.MasterSecurityCode ?? "").Trim();
-        byte[] inputBytes = Encoding.UTF8.GetBytes(SecurityCode.Trim());
-        byte[] masterBytes = Encoding.UTF8.GetBytes(configuredMaster);
-        bool match = masterBytes.Length > 0 && inputBytes.Length == masterBytes.Length && CryptographicOperations.FixedTimeEquals(inputBytes, masterBytes);
-        if (!match)
-        {
-            ErrorMessage = LocalizationManager.L("security_code_incorrect");
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(NewPassword) || NewPassword.Length < 4)
-        {
-            ErrorMessage = LocalizationManager.L("password_min_length");
-            return;
-        }
-
-        if (NewPassword.Contains(Username.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            ErrorMessage = LocalizationManager.L("password_contains_username");
-            return;
-        }
-
-        var policyError = _userRepository.ValidatePasswordPolicy(NewPassword, Username.Trim());
-        if (!string.IsNullOrEmpty(policyError))
-        {
-            ErrorMessage = policyError;
-            return;
-        }
-
         IsBusy = true;
         IsSuccess = false;
         try
         {
+            // Master kurtarma kodu kontrolü (600.000 iterasyonlu PBKDF2-SHA512 + sabit zamanlı doğrulama, UI thread dışında)
+            string candidateCode = SecurityCode.Trim();
+            bool match = await Task.Run(() => AppServices.Current.Settings.VerifyMasterSecurityCode(candidateCode));
+            if (!match)
+            {
+                ErrorMessage = LocalizationManager.L("security_code_incorrect");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(NewPassword) || NewPassword.Length < 4)
+            {
+                ErrorMessage = LocalizationManager.L("password_min_length");
+                return;
+            }
+
+            if (NewPassword.Contains(Username.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                ErrorMessage = LocalizationManager.L("password_contains_username");
+                return;
+            }
+
+            var policyError = _userRepository.ValidatePasswordPolicy(NewPassword, Username.Trim());
+            if (!string.IsNullOrEmpty(policyError))
+            {
+                ErrorMessage = policyError;
+                return;
+            }
+
             bool ok = await _userRepository.ResetPasswordAsync(Username.Trim(), NewPassword);
             if (ok)
             {

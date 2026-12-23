@@ -253,6 +253,114 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
         }
     }
 
+    public async Task<int> GetChildCountAsync(int parentId, CancellationToken cancellationToken = default)
+    {
+        using var conn = ConnectionFactory.CreateConnection();
+        return await conn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM StockCards WHERE ParentId = @ParentId",
+            new { ParentId = parentId },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
+    public async Task<int> TransferMovementsAndDeleteAsync(IEnumerable<int> sourceCardIds, int targetCardId, CancellationToken cancellationToken = default)
+    {
+        var sourceIds = sourceCardIds?.Distinct().ToList() ?? new List<int>();
+        if (sourceIds.Count == 0)
+            throw new InvalidOperationException(LocalizationManager.L("bulk_operation_empty"));
+
+        if (sourceIds.Contains(targetCardId))
+            throw new InvalidOperationException(LocalizationManager.L("transfer_same_card_error"));
+
+        using var conn = ConnectionFactory.CreateConnection();
+        using var trans = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var targetRow = await conn.QueryFirstOrDefaultAsync<(int Id, string Code, string Name, string CardType)>(new CommandDefinition(
+                "SELECT Id, Code, Name, CardType FROM StockCards WHERE Id = @Id",
+                new { Id = targetCardId },
+                transaction: trans,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            if (targetRow.Id == 0)
+                throw new InvalidOperationException(LocalizationManager.L("record_not_found"));
+
+            if (targetRow.CardType.ToCardType() != CardType.Child)
+                throw new InvalidOperationException(LocalizationManager.L("movement_only_child_cards"));
+
+            var sourceRows = (await conn.QueryAsync<(int Id, string Code, string Name, string CardType)>(new CommandDefinition(
+                "SELECT Id, Code, Name, CardType FROM StockCards WHERE Id IN @Ids",
+                new { Ids = sourceIds },
+                transaction: trans,
+                cancellationToken: cancellationToken)).ConfigureAwait(false)).ToList();
+
+            if (sourceRows.Count != sourceIds.Count)
+                throw new InvalidOperationException(LocalizationManager.L("record_not_found"));
+
+            if (sourceRows.Any(r => r.CardType.ToCardType() != CardType.Child))
+                throw new InvalidOperationException(LocalizationManager.L("transfer_only_child_cards"));
+
+            var hasChildren = await conn.ExecuteScalarAsync<bool>(new CommandDefinition(
+                "SELECT EXISTS(SELECT 1 FROM StockCards WHERE ParentId IN @Ids AND Id NOT IN @Ids)",
+                new { Ids = sourceIds },
+                transaction: trans,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            if (hasChildren)
+                throw new InvalidOperationException(LocalizationManager.L("parent_card_has_children"));
+
+            var allInvolvedIds = new List<int>(sourceIds) { targetCardId };
+            double combinedBalance = await conn.ExecuteScalarAsync<double>(new CommandDefinition(
+                """
+                SELECT COALESCE(SUM(CASE
+                    WHEN Type IN ('Entry', 'Giris', 'Giriş') THEN Quantity
+                    WHEN Type IN ('Exit', 'Cikis', 'Çıkış') THEN -Quantity
+                    ELSE 0
+                END), 0)
+                FROM StockMovements
+                WHERE StockCardId IN @Ids
+                """,
+                new { Ids = allInvolvedIds },
+                transaction: trans,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            if (combinedBalance < -1e-9)
+                throw new InvalidOperationException(LocalizationManager.L("stock_would_go_negative"));
+
+            int transferredMovements = await conn.ExecuteAsync(new CommandDefinition(
+                "UPDATE StockMovements SET StockCardId = @TargetId WHERE StockCardId IN @SourceIds",
+                new { TargetId = targetCardId, SourceIds = sourceIds },
+                transaction: trans,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            await conn.ExecuteAsync(new CommandDefinition(
+                "UPDATE StockCards SET UpdatedAt = @Now WHERE Id = @TargetId",
+                new { Now = now, TargetId = targetCardId },
+                transaction: trans,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            await conn.ExecuteAsync(new CommandDefinition(
+                "DELETE FROM StockCards WHERE Id IN @SourceIds",
+                new { SourceIds = sourceIds },
+                transaction: trans,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            string sourceSummary = string.Join(", ", sourceRows.Select(s => $"{s.Code} ({s.Name})"));
+            LogAudit(conn, (SqliteTransaction)trans, "Update", "StockMovements", targetCardId,
+                $"Transferred {transferredMovements} movement(s) from [{sourceSummary}] to {targetRow.Code} ({targetRow.Name})");
+            LogAudit(conn, (SqliteTransaction)trans, "Delete", "StockCards", sourceIds.Count == 1 ? sourceIds[0] : 0,
+                $"Deleted after transfer to {targetRow.Code}: [{sourceSummary}]");
+
+            await trans.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return transferredMovements;
+        }
+        catch
+        {
+            await trans.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+    }
+
     public string GetNextCode()
     {
         using var conn = ConnectionFactory.CreateConnection();
@@ -458,11 +566,9 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
         return result.ToList();
     }
 
-    public async Task<List<StockCard>> GetPagedAsync(int page, int pageSize, string? searchTerm, string? cardType = null, CancellationToken cancellationToken = default)
+    private static (string Sql, DynamicParameters Params) BuildPagedQuery(int page, int pageSize, string? searchTerm, string? cardType)
     {
-        using var conn = ConnectionFactory.CreateConnection();
         var @params = new DynamicParameters();
-        
         string where = "1=1";
         if (!string.IsNullOrEmpty(cardType))
         {
@@ -474,7 +580,7 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
             where += " AND (s.Name LIKE @Search OR s.Code LIKE @Search OR s.Category LIKE @Search OR u.Name LIKE @Search)";
             @params.Add("Search", $"%{searchTerm}%");
         }
-        
+
         var sql = $"""
             WITH paged AS MATERIALIZED (
                 SELECT s.Id
@@ -507,12 +613,25 @@ public sealed class StockCardRepository(IDbConnectionFactory connectionFactory)
             ) exit ON s.Id = exit.StockCardId
             ORDER BY s.Code ASC
             """;
-            
-        @params.Add("Limit", pageSize);
-        @params.Add("Offset", (page - 1) * pageSize);
 
+        @params.Add("Limit", pageSize);
+        @params.Add("Offset", Math.Max(0, (page - 1) * pageSize));
+        return (sql, @params);
+    }
+
+    public List<StockCard> GetPaged(int page, int pageSize, string? searchTerm, string? cardType = null)
+    {
+        using var conn = ConnectionFactory.CreateConnection();
+        var (sql, @params) = BuildPagedQuery(page, pageSize, searchTerm, cardType);
+        return conn.Query<StockCard>(sql, @params).ToList();
+    }
+
+    public async Task<List<StockCard>> GetPagedAsync(int page, int pageSize, string? searchTerm, string? cardType = null, CancellationToken cancellationToken = default)
+    {
+        using var conn = ConnectionFactory.CreateConnection();
+        var (sql, @params) = BuildPagedQuery(page, pageSize, searchTerm, cardType);
         var result = await conn.QueryAsync<StockCard>(new CommandDefinition(
-            sql, @params, cancellationToken: cancellationToken));
+            sql, @params, cancellationToken: cancellationToken)).ConfigureAwait(false);
         return result.ToList();
     }
 

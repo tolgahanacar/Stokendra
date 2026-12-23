@@ -63,7 +63,7 @@ public partial class SettingsViewModel : ViewModelBase
         DbPath            = settings.DbPath;
         AutoBackupPath    = settings.AutoBackupPath;
         LowStockThreshold = settings.LowStockThreshold;
-        MasterSecurityCode = settings.MasterSecurityCode;
+        MasterSecurityCode = ""; // Tek yönlü PBKDF2 karması saklandığı için düz metin geri yüklenmez
         SelectedLanguage  = settings.Language == "en" ? "English" : "Türkçe";
         
         AppVersion = AppInfo.VersionString;
@@ -104,7 +104,9 @@ public partial class SettingsViewModel : ViewModelBase
     public async Task SaveSettingsAsync()
     {
         if (!EnsureCanEditForSession()) return;
-        if (string.IsNullOrWhiteSpace(MasterSecurityCode) || MasterSecurityCode.Trim().Length < 4)
+
+        string trimmedSecurityInput = (MasterSecurityCode ?? "").Trim();
+        if (!string.IsNullOrEmpty(trimmedSecurityInput) && trimmedSecurityInput.Length < 4)
         {
             await _dialogService.ShowMessageAsync(LocalizationManager.L("error"), LocalizationManager.L("security_code_required"));
             return;
@@ -118,17 +120,28 @@ public partial class SettingsViewModel : ViewModelBase
         settings.CompanyName = (CompanyName ?? "").Trim();
         settings.AutoBackupPath = (AutoBackupPath ?? "").Trim();
         settings.LowStockThreshold = normalizedThreshold;
-        settings.MasterSecurityCode = MasterSecurityCode.Trim();
+
+        if (!string.IsNullOrEmpty(trimmedSecurityInput))
+        {
+            string hashed = await Task.Run(() => SecurityCodeHasher.Hash(trimmedSecurityInput));
+            settings.MasterSecurityCodeHash = hashed;
+            MasterSecurityCode = "";
+        }
+        else if (string.IsNullOrWhiteSpace(settings.MasterSecurityCodeHash))
+        {
+            settings.MasterSecurityCodeHash = await Task.Run(SecurityCodeHasher.GetDefaultHash);
+        }
         
         string newLang = SelectedLanguage == "English" ? "en" : "tr";
         bool langChanged = newLang != settings.Language;
         settings.Language = newLang;
 
-        bool dbPathChanged = false;
-        if (!string.IsNullOrWhiteSpace(DbPath) && DbPath.Trim() != settings.DbPath)
+        string normalizedIncomingDbPath = string.IsNullOrWhiteSpace(DbPath) ? "" : DbPath.Trim();
+        string normalizedCurrentDbPath = string.IsNullOrWhiteSpace(settings.DbPath) ? "" : settings.DbPath.Trim();
+        bool dbPathChanged = !string.Equals(normalizedIncomingDbPath, normalizedCurrentDbPath, StringComparison.OrdinalIgnoreCase);
+        if (dbPathChanged)
         {
-            settings.DbPath = DbPath.Trim();
-            dbPathChanged = true;
+            settings.DbPath = normalizedIncomingDbPath;
         }
 
         bool saved = await settings.SaveAsync();
@@ -136,27 +149,15 @@ public partial class SettingsViewModel : ViewModelBase
         {
             try
             {
-                if (_config is Stokendra.Data.Repositories.ConfigRepository concreteConfig)
+                await _config.SetConfigsAsync(new Dictionary<string, string>
                 {
-                    await concreteConfig.SetConfigsAsync(new Dictionary<string, string>
-                    {
-                        { "CompanyName", settings.CompanyName },
-                        { "AutoBackupPath", settings.AutoBackupPath },
-                        { "DbPath", settings.DbPath },
-                        { "LowStockThreshold", settings.LowStockThreshold.ToString() },
-                        { "MasterSecurityCode", settings.MasterSecurityCode },
-                        { "LastSettingsUpdated", DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) }
-                    });
-                }
-                else
-                {
-                    _config.SetConfig("CompanyName", settings.CompanyName);
-                    _config.SetConfig("AutoBackupPath", settings.AutoBackupPath);
-                    _config.SetConfig("DbPath", settings.DbPath);
-                    _config.SetConfig("LowStockThreshold", settings.LowStockThreshold.ToString());
-                    _config.SetConfig("MasterSecurityCode", settings.MasterSecurityCode);
-                    _config.SetConfig("LastSettingsUpdated", DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
-                }
+                    { "CompanyName", settings.CompanyName },
+                    { "AutoBackupPath", settings.AutoBackupPath },
+                    { "DbPath", settings.DbPath },
+                    { "LowStockThreshold", settings.LowStockThreshold.ToString() },
+                    { "MasterSecurityCodeHash", settings.MasterSecurityCodeHash },
+                    { "LastSettingsUpdated", DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) }
+                });
                 _config.WriteAuditLog("Update", "AppConfig", 0, $"Settings updated. Company: {settings.CompanyName}, BackupPath: {settings.AutoBackupPath}");
             }
             catch (Exception ex)
@@ -233,7 +234,16 @@ public partial class SettingsViewModel : ViewModelBase
         if (!string.IsNullOrEmpty(path))
         {
             DbPath = path;
+            UpdateDatabaseInfo();
         }
+    }
+
+    [RelayCommand]
+    public void ResetDbPath()
+    {
+        if (!EnsureCanEditForSession()) return;
+        DbPath = "";
+        UpdateDatabaseInfo();
     }
 
     [RelayCommand]

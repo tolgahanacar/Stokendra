@@ -40,6 +40,7 @@ public partial class AddServiceViewModel : ViewModelBase
     [RelayCommand]
     private void Save()
     {
+        if (!EnsureCanEditForSession()) return;
         ErrorMessage = "";
         if (string.IsNullOrWhiteSpace(DeviceName))
         {

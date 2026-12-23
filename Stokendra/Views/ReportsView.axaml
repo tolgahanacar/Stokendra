@@ -60,7 +60,7 @@
                 </Border>
 
                 <!-- İstatistik Kartları ve Grafik -->
-                <Grid ColumnDefinitions="*,280" Height="240">
+                <Grid ColumnDefinitions="*,280" Height="264">
                     <!-- Grafik -->
                     <Border Grid.Column="0" Background="#161B27" CornerRadius="12" BorderBrush="#1E2D45" BorderThickness="1" Margin="0,0,16,0">
                         <Grid>
@@ -77,14 +77,14 @@
 
                     <!-- Küçük Kartlar -->
                     <StackPanel Grid.Column="1" Spacing="16">
-                        <Border Background="#161B27" CornerRadius="12" Padding="18" BorderBrush="#1E2D45" BorderThickness="1" Height="112">
+                        <Border Background="#161B27" CornerRadius="12" Padding="18" BorderBrush="#1E2D45" BorderThickness="1" Height="124">
                             <StackPanel Spacing="4">
                                 <TextBlock Text="{infra:L total_consumption}" FontSize="11" FontWeight="Bold" Foreground="#94A3B8"/>
                                 <TextBlock Text="{Binding TotalConsumption}" FontSize="28" FontWeight="Bold" Foreground="#3B82F6"/>
                                 <TextBlock Text="{infra:L unit_material_exit}" FontSize="12" Foreground="#64748B"/>
                             </StackPanel>
                         </Border>
-                        <Border Background="#161B27" CornerRadius="12" Padding="18" BorderBrush="#1E2D45" BorderThickness="1" Height="112">
+                        <Border Background="#161B27" CornerRadius="12" Padding="18" BorderBrush="#1E2D45" BorderThickness="1" Height="124">
                             <StackPanel Spacing="4">
                                 <TextBlock Text="{infra:L unique_items}" FontSize="11" FontWeight="Bold" Foreground="#94A3B8"/>
                                 <TextBlock Text="{Binding UniqueItemCount}" FontSize="28" FontWeight="Bold" Foreground="#10B981"/>

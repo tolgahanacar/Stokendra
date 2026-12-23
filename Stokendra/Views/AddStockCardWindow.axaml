@@ -39,6 +39,8 @@
                     <StackPanel Grid.Column="0" Spacing="5" Margin="0,0,8,0">
                         <TextBlock Text="{infra:L card_type_label}" FontSize="12" Foreground="#8A9BBF"/>
                         <ComboBox SelectedIndex="{Binding SelectedTypeIndex}"
+                                  IsEnabled="{Binding CanChangeCardType}"
+                                  ToolTip.Tip="{infra:L card_type_locked_hint}"
                                   HorizontalAlignment="Stretch">
                             <ComboBoxItem Content="{infra:L child_card}"/>
                             <ComboBoxItem Content="{infra:L parent_card}"/>
@@ -83,8 +85,8 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Min Stock -->
-                <StackPanel Spacing="5">
+                <!-- Min Stock (only applicable to Child cards) -->
+                <StackPanel Spacing="5" IsVisible="{Binding IsChildCard}">
                     <TextBlock Text="{infra:L min_stock}" FontSize="12" Foreground="#8A9BBF"/>
                     <NumericUpDown Value="{Binding MinStock}"
                                    Minimum="0"
